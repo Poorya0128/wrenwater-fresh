@@ -1,6 +1,67 @@
-// Manages the fishing frame DOM: top bar, journal sidebar, bottom bar, and stage overlay containers.
+// Coordinates the live fishing frame HUD modules (#top-bar, #journal-sidebar, #bottom-bar, stage overlays).
 
 import { iconSvg } from './icon-set.js';
+import { createTopBar } from './hud-topbar.js';
+import { createBottomBar } from './bottom-bar.js';
+import { createJournalSidebar } from './journal-sidebar.js';
+import { createHeadlineRibbon } from './headline-ribbon.js';
+import { createPowerMeter } from './power-meter.js';
+import { createCatchCard } from './catch-card.js';
+
+/**
+ * Creates the unified live fishing frame controller bound to #fishing-frame DOM slots.
+ */
+export function createFishingFrame({
+  onOpenAlmanac,
+  onOpenMap,
+  onOpenMenu,
+  onStepLure,
+  onStepDepth,
+  onCloseCatchCard,
+}) {
+  const topBar = createTopBar({
+    el: document.getElementById('top-bar'),
+    onOpenAlmanac,
+    onOpenMap,
+    onOpenMenu,
+  });
+
+  const journal = createJournalSidebar({
+    sidebarEl: document.getElementById('journal-sidebar'),
+    waterNowEl: document.getElementById('journal-water-now'),
+    onTheLineEl: document.getElementById('journal-on-the-line'),
+    floatHandEl: document.getElementById('journal-float-hand'),
+    creelEl: document.getElementById('journal-creel'),
+  });
+
+  const bottomBar = createBottomBar({
+    hintsEl: document.getElementById('control-hints'),
+    chipsEl: document.getElementById('loadout-chips'),
+    stripEl: document.getElementById('content-strip'),
+    onStepLure,
+    onStepDepth,
+  });
+
+  const headline = createHeadlineRibbon(document.getElementById('headline-ribbon'));
+  const powerMeter = createPowerMeter(document.getElementById('power-meter'));
+  const catchCard = createCatchCard({
+    el: document.getElementById('catch-card'),
+    onClose: onCloseCatchCard,
+  });
+
+  function render({ save, view, animTime = 0, reduceMotion = false, hideHeadline = false }) {
+    if (!save || !view) return;
+    const canTravel = view.state === 'ready';
+    topBar.render({ save, view, canTravel });
+    journal.render({ save, view, animTime, reduceMotion });
+    bottomBar.render({ save, view });
+    headline.render({ save, view, hideHeadline });
+    powerMeter.render({ save, view });
+    catchCard.render({ save, view, animTime });
+  }
+
+  return { render };
+}
 
 /**
  * Renders the placeholder fishing frame populated with longest real strings for Step 1.3 layout verification.
@@ -61,7 +122,7 @@ export function renderFishingFramePreview() {
       <span class="topbar-icon">${iconSvg('snow')}</span>
       <div class="topbar-col">
         <div class="topbar-line1">SNOW <span class="aurora-pill">AURORA</span></div>
-        <div class="topbar-line2">fish run × 0.9</div>
+        <div class="topbar-line2">fish run × 0.85</div>
       </div>
     </div>
     <div class="topbar-div"></div>
