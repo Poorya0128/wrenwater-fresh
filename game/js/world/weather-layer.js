@@ -105,10 +105,9 @@ export function drawWeatherLayer(ctx, {
 
   ctx.save();
 
-  // Breezy willow leaves (Willow only)
+  // Breezy veined willow leaves (Willow only)
   if (weatherId === 'breezy' && waterId === 'willow') {
     const count = Math.max(4, Math.round(MAX_LEAVES * rmScale));
-    ctx.fillStyle = '#7DBA5E';
     for (let i = 0; i < count; i++) {
       const lf = LEAF_POOL[i];
       const rawX = lf.x0 + windSide * lf.vx * t;
@@ -118,9 +117,18 @@ export function drawWeatherLayer(ctx, {
       ctx.save();
       ctx.translate(x, clamp(y, 12, WY - 6));
       ctx.rotate(ang);
+      ctx.fillStyle = i % 2 === 0 ? '#7EAB4F' : '#A0BD58';
       ctx.beginPath();
-      ctx.ellipse(0, 0, 5.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.moveTo(-6.2, 0);
+      ctx.quadraticCurveTo(0, -3.2, 6.2, 0);
+      ctx.quadraticCurveTo(0, 3.2, -6.2, 0);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(42, 66, 28, 0.48)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, 0);
+      ctx.lineTo(5.2, 0);
+      ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
