@@ -1,0 +1,616 @@
+// Parametric Canvas 2D fish painter, bounding box fitter, and underwater clamping (§3.15).
+
+import { clamp, catmullRomToBezier } from '../core/math-kit.js';
+import { lightenHex, mixHex, mulLight, rgba, shadeHex } from '../core/color-kit.js';
+import { WY, STAGE_WIDTH, floorDepthAt, depthToStageY } from '../data/waters.js';
+import { S_SAMPLES, archetypeById } from './fish-archetypes.js';
+import { lookById } from './fish-looks.js';
+import { drawFishPattern } from './fish-patterns.js';
+
+function outlineColor(hex) {
+  return rgba(mixHex(hex, '#000000', 0.45), 0.6);
+}
+
+/**
+ * Returns the drawn length in px on the stage for a species and weight (§3.15).
+ */
+export function drawnFishLength(species, weightLb) {
+  const arch = archetypeById(species.archetype);
+  const look = lookById(species.id);
+  const basePx = look?.px ?? arch?.px ?? 80;
+  const med = species.median || 1;
+  const raw = basePx * Math.cbrt(Math.max(0.02, weightLb) / med);
+  return clamp(raw, 28, 240);
+}
+
+/**
+ * Computes the uncropped bounding box of a fish in local coordinates around (0, 0) (§3.15).
+ */
+export function fishBoundingBox(species, L) {
+  const arch = archetypeById(species.archetype);
+  const look = lookById(species.id);
+  const aspect = look?.aspect ?? arch.aspect;
+  const H = L * aspect;
+
+  let maxDorsal = 0;
+  for (const d of arch.dorsals) {
+    maxDorsal = Math.max(maxDorsal, d.h * H);
+  }
+  const tailExt = Math.max(0.36 * H, 0.3 * H);
+  const top = -(0.56 * H + maxDorsal + (arch.lureStalk ? 0.35 * H : 0));
+  const analH = arch.anal ? arch.anal.h * H : 0;
+  const pecH = (look?.pectoralLen ?? arch.pectoral.len) * H;
+  const bottom = Math.max(0.56 * H + analH, tailExt, 0.25 * H + pecH);
+
+  const left = -0.53 * L;
+  const right = 0.50 * L + (arch.lureStalk ? 0.16 * L : 0);
+
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+    cx: (left + right) * 0.5,
+    cy: (top + bottom) * 0.5,
+  };
+}
+
+/**
+ * Solves length L and center offset so the whole bounding box fits in boxW x boxH with padding.
+ */
+export function fitFishInBox(species, boxW, boxH, padding = 0.06) {
+  const unitBox = fishBoundingBox(species, 100);
+  const availW = boxW * (1 - 2 * padding);
+  const availH = boxH * (1 - 2 * padding);
+  const scale = Math.min(availW / unitBox.width, availH / unitBox.height);
+  const L = 100 * scale;
+  const box = fishBoundingBox(species, L);
+  return { L, box };
+}
+
+/**
+ * Keeps an underwater fish wholly inside the water bounds ("Never cut a fish", §3.15).
+ */
+export function clampFishInWater(x, y, species, L, water) {
+  const box = fishBoundingBox(species, L);
+  const halfW = box.width * 0.5;
+  const topBound = water.id === 'frostlight' ? 296 : WY + 6;
+  const cx = clamp(x, 8 + halfW, STAGE_WIDTH - 8 - halfW);
+  const floorY = depthToStageY(floorDepthAt(water, cx));
+  const minY = topBound - box.top;
+  const maxY = floorY - 2 - box.bottom;
+  const cy = maxY >= minY ? clamp(y, minY, maxY) : (topBound + floorY) * 0.5;
+  return { x: cx, y: cy };
+}
+
+function buildBodyPoints(arch, aspect, L, H, bend, phase) {
+  const topPts = [];
+  const botPts = [];
+  for (let i = 0; i < S_SAMPLES.length; i++) {
+    const s = S_SAMPLES[i];
+    const x = -0.32 * L + 0.82 * L * s;
+    const dy = bend * Math.sin(phase - 2.2 * s) * Math.pow(1 - s, 1.5);
+    topPts.push({ x, y: -arch.top[i] * H + dy, s });
+    botPts.push({ x, y: arch.bottom[i] * H + dy, s });
+  }
+  const snoutPt = { x: 0.5 * L, y: arch.snoutY * H, s: 1.0 };
+  // Closed loop: peduncle top -> snout -> peduncle bottom
+  return [...topPts.slice(0, -1), snoutPt, ...botPts.slice(0, -1).reverse()];
+}
+
+function traceClosedCatmull(ctx, pts) {
+  const segs = catmullRomToBezier([...pts, pts[0]]);
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (const seg of segs) {
+    ctx.bezierCurveTo(seg.c1.x, seg.c1.y, seg.c2.x, seg.c2.y, seg.p1.x, seg.p1.y);
+  }
+  ctx.closePath();
+}
+
+function drawTail(ctx, tailKind, L, H, finColor, peduncleY, tailRot, silhouetteBlack, whiteEdges) {
+  ctx.save();
+  ctx.translate(-0.32 * L, peduncleY);
+  ctx.rotate(tailRot);
+  ctx.beginPath();
+  if (tailKind === 'forked') {
+    ctx.moveTo(0, -0.1 * H);
+    ctx.quadraticCurveTo(-0.1 * L, -0.26 * H, -0.18 * L, -0.36 * H);
+    ctx.quadraticCurveTo(-0.13 * L, -0.14 * H, -0.10 * L, 0);
+    ctx.quadraticCurveTo(-0.13 * L, 0.14 * H, -0.18 * L, 0.34 * H);
+    ctx.quadraticCurveTo(-0.1 * L, 0.25 * H, 0, 0.1 * H);
+  } else if (tailKind === 'emarginate') {
+    ctx.moveTo(0, -0.1 * H);
+    ctx.quadraticCurveTo(-0.09 * L, -0.22 * H, -0.17 * L, -0.30 * H);
+    ctx.quadraticCurveTo(-0.14 * L, 0, -0.17 * L, 0.30 * H);
+    ctx.quadraticCurveTo(-0.09 * L, 0.22 * H, 0, 0.1 * H);
+  } else if (tailKind === 'rounded') {
+    ctx.moveTo(0, -0.11 * H);
+    ctx.quadraticCurveTo(-0.13 * L, -0.30 * H, -0.17 * L, -0.22 * H);
+    ctx.quadraticCurveTo(-0.22 * L, 0, -0.17 * L, 0.22 * H);
+    ctx.quadraticCurveTo(-0.13 * L, 0.30 * H, 0, 0.11 * H);
+  } else if (tailKind === 'square') {
+    ctx.moveTo(0, -0.09 * H);
+    ctx.lineTo(-0.16 * L, -0.22 * H);
+    ctx.lineTo(-0.16 * L, 0.22 * H);
+    ctx.lineTo(0, 0.09 * H);
+  } else {
+    // pointed
+    ctx.moveTo(0, -0.18 * H);
+    ctx.quadraticCurveTo(-0.12 * L, -0.12 * H, -0.18 * L, 0);
+    ctx.quadraticCurveTo(-0.12 * L, 0.12 * H, 0, 0.18 * H);
+  }
+  ctx.closePath();
+
+  if (silhouetteBlack) {
+    ctx.fillStyle = '#0A0A0C';
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  ctx.fillStyle = rgba(finColor, 0.82);
+  ctx.fill();
+  ctx.strokeStyle = rgba(shadeHex(finColor, 0.35), 0.35);
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.strokeStyle = rgba(shadeHex(finColor, 0.3), 0.35);
+  ctx.lineWidth = Math.max(0.7, L * 0.008);
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, i * 0.03 * H);
+    ctx.lineTo(-0.14 * L, i * 0.1 * H);
+    ctx.stroke();
+  }
+  if (whiteEdges) {
+    ctx.strokeStyle = 'rgba(244, 248, 250, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function interpContour(samples, s) {
+  for (let i = 0; i < S_SAMPLES.length - 1; i++) {
+    if (s >= S_SAMPLES[i] && s <= S_SAMPLES[i + 1]) {
+      const f = (s - S_SAMPLES[i]) / (S_SAMPLES[i + 1] - S_SAMPLES[i]);
+      return samples[i] + (samples[i + 1] - samples[i]) * f;
+    }
+  }
+  return samples[0];
+}
+
+function drawDorsalFin(ctx, d, arch, L, H, bend, phase, finColor, spinyEdge, silhouetteBlack, roundedFins, sailGlowDots) {
+  const x0 = -0.32 * L + 0.82 * L * d.s0;
+  const x1 = -0.32 * L + 0.82 * L * d.s1;
+  const y0 = -interpContour(arch.top, d.s0) * H + bend * Math.sin(phase - 2.2 * d.s0) * Math.pow(1 - d.s0, 1.5);
+  const y1 = -interpContour(arch.top, d.s1) * H + bend * Math.sin(phase - 2.2 * d.s1) * Math.pow(1 - d.s1, 1.5);
+  const peakY = Math.min(y0, y1) - d.h * H;
+  const span = x1 - x0;
+
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 + 1.5);
+  if (d.kind === 'spiny' && !roundedFins) {
+    const spikes = 7;
+    for (let i = 0; i <= spikes; i++) {
+      const f = i / spikes;
+      const sx = x0 + span * f;
+      const archEnv = Math.sin(Math.PI * (0.15 + 0.75 * f));
+      const sy = y0 + (y1 - y0) * f - d.h * H * archEnv;
+      ctx.lineTo(sx, sy);
+      if (i < spikes) {
+        const nx = x0 + span * ((i + 0.5) / spikes);
+        ctx.lineTo(nx, sy + 0.14 * d.h * H);
+      }
+    }
+    ctx.lineTo(x1, y1 + 1.5);
+  } else if (d.kind === 'continuous') {
+    ctx.quadraticCurveTo(x0 + span * 0.08, y0 - d.h * H, x0 + span * 0.5, (y0 + y1) * 0.5 - d.h * H * 0.8);
+    ctx.quadraticCurveTo(x0 + span * 0.88, y1 - d.h * H * 0.7, x1, y1 + 1);
+  } else {
+    ctx.quadraticCurveTo(x0 + span * 0.25, peakY, x0 + span * 0.65, peakY * 0.96);
+    ctx.quadraticCurveTo(x1 + 0.02 * L, y1 - 0.25 * d.h * H, x1, y1 + 1.5);
+  }
+  ctx.closePath();
+
+  if (silhouetteBlack) {
+    ctx.fillStyle = '#0A0A0C';
+    ctx.fill();
+    return;
+  }
+
+  ctx.save();
+  ctx.fillStyle = rgba(finColor, 0.82);
+  ctx.fill();
+  ctx.strokeStyle = spinyEdge && d.kind === 'spiny' ? spinyEdge : rgba(shadeHex(finColor, 0.35), 0.35);
+  ctx.lineWidth = spinyEdge && d.kind === 'spiny' ? 1.3 : 0.8;
+  ctx.stroke();
+
+  ctx.clip();
+  ctx.strokeStyle = rgba(shadeHex(finColor, 0.3), 0.35);
+  ctx.lineWidth = Math.max(0.7, L * 0.008);
+  for (let i = 1; i <= 5; i++) {
+    const f = i / 6;
+    const rx = x0 + span * f;
+    ctx.beginPath();
+    ctx.moveTo(rx, (y0 + y1) * 0.5 + 2);
+    ctx.lineTo(rx - 0.02 * L, peakY);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  if (sailGlowDots && d.kind === 'sail') {
+    ctx.fillStyle = 'rgba(244, 248, 255, 0.88)';
+    for (let i = 0; i < sailGlowDots; i++) {
+      const gx = x0 + span * (0.14 + (i % 5) * 0.17);
+      const gy = (y0 + peakY) * 0.52 + (i >= 5 ? 0.12 : -0.1) * d.h * H;
+      ctx.beginPath();
+      ctx.arc(gx, gy, Math.max(1, L * 0.013), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/**
+ * Draws any species in local space centred at (0, 0) facing +x (or flipped with dir = -1).
+ */
+export function drawFish(ctx, {
+  species,
+  L,
+  dir = 1,
+  phase = 0,
+  bendAmp = 0.06,
+  palette = null,
+  animTime = 0,
+  depthFrac = 0,
+  squashY = 1.0,
+  rollBright = false,
+  shakeHeadDeg = 0,
+  aurora = false,
+  silhouetteBlack = false,
+  withShadow = false,
+}) {
+  const arch = archetypeById(species.archetype);
+  const look = lookById(species.id);
+  const aspect = look?.aspect ?? arch.aspect;
+  const H = L * aspect * squashY;
+  const bend = bendAmp * H;
+  const lightFactor = palette ? 0.48 + 0.52 * palette.light : 1.0;
+
+  const backCol = mulLight(look.back, lightFactor);
+  const sideCol = mulLight(rollBright ? lightenHex(look.belly, 0.2) : look.side, lightFactor);
+  const bellyCol = mulLight(rollBright ? lightenHex(look.belly, 0.35) : look.belly, lightFactor);
+  const finCol = mulLight(look.fin, lightFactor);
+  const tailKind = look.tail || arch.tail;
+  const mouthStyle = look.mouthStyle || arch.mouth.style;
+  const barbels = look.barbels !== undefined ? look.barbels : arch.barbels;
+  const pecLen = look.pectoralLen ?? arch.pectoral.len;
+
+  ctx.save();
+  if (dir < 0) ctx.scale(-1, 1);
+
+  if (withShadow) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0.62 * H, L * 0.36, Math.max(2.5, H * 0.16), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Optional subtle outer glow (Old Gilt-Jaw, Starlit Grayling at night)
+  if (!silhouetteBlack && (look.glowColor || (look.nightGlow && palette?.isNight))) {
+    const gCol = look.glowColor || look.nightGlow;
+    const gAlpha = look.glowAlpha || 0.2;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(0, 0, L * 0.1, 0, 0, L * 0.85);
+    g.addColorStop(0, rgba(gCol, gAlpha));
+    g.addColorStop(1, rgba(gCol, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, L * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Far-side pectoral & pelvic fins first
+  const peduncleY = bend * Math.sin(phase);
+  const tailRot = 0.35 * Math.sin(phase);
+  drawTail(ctx, tailKind, L, H, finCol, peduncleY, tailRot, silhouetteBlack, look.whiteFinEdges);
+
+  // Dorsal fins
+  for (const d of arch.dorsals) {
+    drawDorsalFin(
+      ctx,
+      d,
+      arch,
+      L,
+      H,
+      bend,
+      phase,
+      finCol,
+      look.spinyEdge,
+      silhouetteBlack,
+      look.roundedFins,
+      look.sailGlowDots,
+    );
+  }
+
+  // Adipose fin
+  if (arch.adipose) {
+    const ax = -0.32 * L + 0.82 * L * 0.12;
+    const ay = -interpContour(arch.top, 0.12) * H + bend * Math.sin(phase - 2.2 * 0.12);
+    ctx.fillStyle = silhouetteBlack ? '#0A0A0C' : rgba(finCol, 0.85);
+    ctx.beginPath();
+    ctx.ellipse(ax, ay - 0.06 * H, 0.04 * L, 0.1 * H, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Anal fin
+  if (arch.anal) {
+    const ax0 = -0.32 * L + 0.82 * L * arch.anal.s0;
+    const ax1 = -0.32 * L + 0.82 * L * arch.anal.s1;
+    const ay0 = interpContour(arch.bottom, arch.anal.s0) * H;
+    const ay1 = interpContour(arch.bottom, arch.anal.s1) * H;
+    const lowerFin = look.lowerFinColor ? mulLight(look.lowerFinColor, lightFactor) : finCol;
+    ctx.fillStyle = silhouetteBlack ? '#0A0A0C' : rgba(lowerFin, 0.8);
+    ctx.beginPath();
+    ctx.moveTo(ax0, ay0 - 1);
+    ctx.quadraticCurveTo((ax0 + ax1) * 0.5, Math.max(ay0, ay1) + arch.anal.h * H, ax1, ay1 - 1);
+    ctx.closePath();
+    ctx.fill();
+    if (!silhouetteBlack && look.whiteFinEdges) {
+      ctx.strokeStyle = 'rgba(244, 248, 250, 0.75)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+  }
+
+  // Angler forehead lure stalk
+  if (arch.lureStalk) {
+    const baseX = 0.34 * L;
+    const baseY = -0.44 * H;
+    const tipX = 0.60 * L;
+    const tipY = -0.38 * H + Math.sin(animTime * 3) * 2;
+    ctx.strokeStyle = silhouetteBlack ? '#0A0A0C' : '#3A4A7A';
+    ctx.lineWidth = Math.max(1.5, L * 0.018);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY);
+    ctx.quadraticCurveTo(0.52 * L, -0.78 * H, tipX, tipY);
+    ctx.stroke();
+
+    if (!silhouetteBlack) {
+      const pulse = 0.75 + 0.25 * Math.sin(animTime * 4);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(tipX, tipY, 1, tipX, tipY, Math.max(8, L * 0.14));
+      g.addColorStop(0, rgba(look.bulbColor || '#7FFFD0', 0.85 * pulse));
+      g.addColorStop(1, rgba(look.bulbColor || '#7FFFD0', 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, Math.max(8, L * 0.14), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#E8FFFF';
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, Math.max(2, L * 0.028), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Body outline + head shake rotation
+  ctx.save();
+  if (shakeHeadDeg !== 0) {
+    ctx.rotate((shakeHeadDeg * Math.PI) / 180);
+  }
+  const pts = buildBodyPoints(arch, aspect, L, H, bend, phase);
+  traceClosedCatmull(ctx, pts);
+
+  if (silhouetteBlack) {
+    ctx.fillStyle = '#0A0A0C';
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  ctx.save();
+  if (look.bodyAlpha && look.bodyAlpha < 1) {
+    ctx.globalAlpha = look.bodyAlpha;
+  }
+
+  const bodyGrad = ctx.createLinearGradient(0, -0.52 * H, 0, 0.52 * H);
+  bodyGrad.addColorStop(0, backCol);
+  bodyGrad.addColorStop(0.5, sideCol);
+  bodyGrad.addColorStop(1, bellyCol);
+  ctx.fillStyle = bodyGrad;
+  ctx.fill();
+
+  // Clip patterns, lateral line, highlight, and depth tint inside body
+  ctx.save();
+  ctx.clip();
+
+  for (const pat of look.patterns || []) {
+    drawFishPattern(ctx, species.id, pat, {
+      L,
+      H,
+      animTime,
+      isNight: Boolean(palette?.isNight),
+      aurora,
+    });
+  }
+
+  // Lateral line
+  ctx.strokeStyle = rgba(lightenHex(sideCol, 0.2), 0.35);
+  ctx.lineWidth = Math.max(0.8, L * 0.008);
+  ctx.beginPath();
+  ctx.moveTo(-0.28 * L, -0.05 * H);
+  ctx.lineTo(0.28 * L, -0.05 * H);
+  ctx.stroke();
+
+  // Soft back highlight
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+  ctx.beginPath();
+  ctx.ellipse(0.08 * L, -0.26 * H, 0.24 * L, 0.11 * H, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Underwater depth tint (§3.8 step 9)
+  if (depthFrac > 0 && palette?.water?.deep) {
+    ctx.fillStyle = rgba(palette.water.deep, 0.25 * clamp(depthFrac, 0, 1));
+    ctx.fillRect(-0.4 * L, -0.6 * H, L, 1.2 * H);
+  }
+
+  // Species body extras (Old Gilt-Jaw moss blobs and pale scar)
+  if (look.mossBlobs) {
+    ctx.fillStyle = rgba('#5E7F45', 0.78);
+    for (const [mx, my, rx, ry] of [[-0.14, -0.34, 0.05, 0.08], [0.02, -0.44, 0.06, 0.08], [0.16, -0.38, 0.04, 0.07], [-0.04, -0.28, 0.04, 0.06]]) {
+      ctx.beginPath();
+      ctx.ellipse(mx * L, my * H, rx * L, ry * H, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (look.scarLine) {
+    ctx.strokeStyle = rgba('#FFF4DC', 0.75);
+    ctx.lineWidth = Math.max(1.2, L * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(0.14 * L, -0.14 * H);
+    ctx.lineTo(0.24 * L, 0.08 * H);
+    ctx.stroke();
+  }
+  ctx.restore(); // clip
+
+  // Soft outline (§3.1 rule 6)
+  ctx.strokeStyle = outlineColor(sideCol);
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  // Sunward rim along upper back
+  if (palette?.rim) {
+    ctx.strokeStyle = rgba(palette.rim, 0.4);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-0.24 * L, -0.28 * H);
+    ctx.quadraticCurveTo(0.1 * L, -0.52 * H, 0.44 * L, -0.14 * H);
+    ctx.stroke();
+  }
+
+  // Gill arc, eye, mouth, barbels, and special head marks
+  const gillX = -0.32 * L + 0.82 * L * 0.74;
+  ctx.strokeStyle = rgba(shadeHex(sideCol, 0.3), 0.45);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(gillX - 0.03 * L, 0, 0.28 * H, -Math.PI * 0.35, Math.PI * 0.35);
+  ctx.stroke();
+
+  if (look.earFlap) {
+    ctx.fillStyle = look.earFlap.fill;
+    ctx.strokeStyle = look.earFlap.rim;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(gillX - 0.03 * L, -0.05 * H, 0.038 * L, 0.08 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Mouth line
+  const mouthEndX = -0.32 * L + 0.82 * L * arch.mouth.sEnd;
+  ctx.strokeStyle = rgba(shadeHex(sideCol, 0.45), 0.75);
+  ctx.lineWidth = Math.max(1.0, L * 0.011);
+  ctx.beginPath();
+  ctx.moveTo(0.49 * L, arch.snoutY * H + (mouthStyle === 'downturned' ? 0.06 * H : 0.02 * H));
+  ctx.lineTo(mouthEndX, arch.snoutY * H + (mouthStyle === 'jaw' ? 0.16 * H : 0.08 * H));
+  ctx.stroke();
+
+  if (look.teethColor) {
+    ctx.fillStyle = look.teethColor;
+    for (let t = 0; t < 4; t++) {
+      const tx = mouthEndX + (0.48 * L - mouthEndX) * ((t + 0.5) / 4);
+      const ty = arch.snoutY * H + 0.08 * H;
+      ctx.beginPath();
+      ctx.moveTo(tx - 1.5, ty);
+      ctx.lineTo(tx, ty - 3);
+      ctx.lineTo(tx + 1.5, ty);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Barbels
+  if (barbels > 0) {
+    ctx.strokeStyle = shadeHex(sideCol, 0.4);
+    ctx.lineWidth = 1.2;
+    if (barbels === 1) {
+      ctx.beginPath();
+      ctx.moveTo(0.42 * L, 0.2 * H);
+      ctx.quadraticCurveTo(0.44 * L, 0.34 * H, 0.39 * L, 0.38 * H);
+      ctx.stroke();
+    } else {
+      const count = barbels === 6 ? 3 : 2;
+      for (let b = 0; b < count; b++) {
+        const bx = 0.45 * L - b * 0.03 * L;
+        const by = 0.08 * H + b * 0.05 * H;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + 0.05 * L, by + 0.14 * H, bx + 0.02 * L, by + 0.24 * H);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Eye
+  const eyeX = -0.32 * L + 0.82 * L * 0.88;
+  const eyeY = -0.10 * H;
+  const eyeR = clamp(0.07 * H, 1.6, 9);
+  ctx.fillStyle = look.iris;
+  ctx.strokeStyle = outlineColor(sideCol);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#14161C';
+  ctx.beginPath();
+  ctx.arc(eyeX + eyeR * 0.08, eyeY, eyeR * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(eyeX - eyeR * 0.25, eyeY - eyeR * 0.25, Math.max(0.6, eyeR * 0.25), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Near-side pelvic & pectoral fins on top
+  if (arch.pelvic) {
+    const px = -0.32 * L + 0.82 * L * arch.pelvic.s;
+    const py = interpContour(arch.bottom, arch.pelvic.s) * H;
+    const pCol = look.lowerFinColor ? mulLight(look.lowerFinColor, lightFactor) : finCol;
+    ctx.fillStyle = rgba(pCol, 0.85);
+    ctx.beginPath();
+    ctx.moveTo(px, py - 1);
+    ctx.lineTo(px - 0.08 * L, py + arch.pelvic.h * H);
+    ctx.lineTo(px - 0.02 * L, py);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const pecX = -0.32 * L + 0.82 * L * arch.pectoral.s;
+  const pecY = 0.12 * H;
+  const pecRot = 0.22 * Math.sin(phase + 1.4);
+  ctx.save();
+  ctx.translate(pecX, pecY);
+  ctx.rotate(pecRot);
+  ctx.fillStyle = rgba(finCol, 0.65);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-pecLen * H * 0.7, -0.14 * H, -pecLen * H, 0.08 * H);
+  ctx.quadraticCurveTo(-pecLen * H * 0.5, 0.22 * H, 0, 0.05 * H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore(); // bodyAlpha
+  ctx.restore(); // head shake
+  ctx.restore(); // mirror
+}

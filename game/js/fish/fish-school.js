@@ -1,0 +1,127 @@
+// Ambient fish school wandering in species depth bands and zones with smooth squash turns (§3.15).
+
+import { clamp } from '../core/math-kit.js';
+import { periodAt } from '../core/game-clock.js';
+import { depthToStageY, floorDepthAt, waterById, WY } from '../data/waters.js';
+import { speciesForWater } from '../data/species-roster.js';
+import { drawFish, drawnFishLength, clampFishInWater } from './fish-painter.js';
+
+/**
+ * Creates 6–10 ambient fish appropriate for the water, period, and aurora state.
+ */
+export function createFishSchool(waterId, minute, aurora, random) {
+  const water = waterById(waterId);
+  if (!water) return [];
+  const period = periodAt(minute);
+  const pool = speciesForWater(waterId).filter((s) => {
+    if (s.rarity === 'legendary') return false;
+    if (s.auroraOnly && !aurora) return false;
+    return s.hours[period] > 0;
+  });
+  const activePool = pool.length > 0 ? pool : speciesForWater(waterId).filter((s) => s.rarity !== 'legendary');
+
+  const count = random.int(6, 9);
+  const school = [];
+  for (let i = 0; i < count; i++) {
+    const species = activePool[i % activePool.length];
+    const zoneId = random.pick(species.zones);
+    const zone = water.zones.find((z) => z.id === zoneId) || water.zones[0];
+    const xMin = water.id === 'frostlight' ? Math.max(200, zone.xMin - 90) : zone.xMin;
+    const xMax = water.id === 'frostlight' ? Math.min(920, zone.xMax + 90) : zone.xMax;
+    const x = random.range(xMin, xMax);
+    const f = floorDepthAt(water, x);
+    const dMin = species.depth === 'bottom' ? Math.max(0.4, f - 0.6) : Math.min(species.depth[0], f - 0.3);
+    const dMax = species.depth === 'bottom' ? Math.max(0.5, f - 0.1) : Math.min(species.depth[1], f - 0.2);
+    const depthM = random.range(Math.min(dMin, dMax), Math.max(dMin, dMax));
+    const dir = random.next() < 0.5 ? 1 : -1;
+
+    school.push({
+      species,
+      weightLb: species.median,
+      L: drawnFishLength(species, species.median),
+      x,
+      y: depthToStageY(depthM),
+      xMin,
+      xMax,
+      depthMinY: depthToStageY(Math.min(dMin, dMax)),
+      depthMaxY: depthToStageY(Math.max(dMin, dMax)),
+      dir,
+      targetDir: dir,
+      turnTimer: 0,
+      speed: random.range(10, 26),
+      phase: random.range(0, Math.PI * 2),
+      pauseLeft: 0,
+      fadeIn: 1,
+    });
+  }
+  return school;
+}
+
+/**
+ * Advances ambient fish positions, pauses, and 0.3 s turn squashes.
+ */
+export function stepFishSchool(school, water, dt, random) {
+  for (const fish of school) {
+    fish.fadeIn = Math.min(1, fish.fadeIn + dt / 0.4);
+    if (fish.turnTimer > 0) {
+      fish.turnTimer = Math.max(0, fish.turnTimer - dt);
+      if (fish.turnTimer <= 0.15 && fish.dir !== fish.targetDir) {
+        fish.dir = fish.targetDir;
+      }
+    }
+
+    if (fish.pauseLeft > 0) {
+      fish.pauseLeft = Math.max(0, fish.pauseLeft - dt);
+      fish.phase += dt * 2.2;
+      continue;
+    }
+
+    const moveScale = fish.turnTimer > 0 ? 0.25 : 1.0;
+    fish.x += fish.dir * fish.speed * moveScale * dt;
+    fish.phase += dt * (2.8 + fish.speed * 0.06);
+
+    if (fish.x <= fish.xMin + 12 && fish.targetDir === -1) {
+      fish.targetDir = 1;
+      fish.turnTimer = 0.3;
+    } else if (fish.x >= fish.xMax - 12 && fish.targetDir === 1) {
+      fish.targetDir = -1;
+      fish.turnTimer = 0.3;
+    } else if (random && random.next() < dt * 0.12) {
+      fish.pauseLeft = random.range(0.6, 1.8);
+    }
+
+    const clamped = clampFishInWater(fish.x, fish.y, fish.species, fish.L, water);
+    fish.x = clamped.x;
+    fish.y = clamp(clamped.y, Math.max(WY + 18, fish.depthMinY), Math.max(WY + 22, fish.depthMaxY));
+  }
+}
+
+/**
+ * Draws the ambient fish school in the underwater pass.
+ */
+export function drawFishSchool(ctx, school, water, palette, animTime, aurora = false) {
+  for (const fish of school) {
+    const pos = clampFishInWater(fish.x, fish.y, fish.species, fish.L, water);
+    const depthFrac = clamp((pos.y - WY) / 360, 0, 1);
+    const turnSquashX = fish.turnTimer > 0
+      ? Math.max(0.25, Math.abs(Math.cos((1 - fish.turnTimer / 0.3) * Math.PI)))
+      : 1;
+
+    ctx.save();
+    ctx.globalAlpha = fish.fadeIn * 0.92;
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(turnSquashX, 1);
+    drawFish(ctx, {
+      species: fish.species,
+      L: fish.L,
+      dir: fish.dir,
+      phase: fish.phase,
+      bendAmp: 0.06,
+      palette,
+      animTime,
+      depthFrac,
+      aurora,
+    });
+    ctx.restore();
+  }
+}

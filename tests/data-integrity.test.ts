@@ -8,6 +8,8 @@ import { UI_COLORS } from '../game/js/data/ui-colors.js';
 import { SKY_KEYFRAMES, WATER_COLORS } from '../game/js/data/sky-palettes.js';
 import { OTTILIE_TEXTS } from '../game/js/data/ui-text.js';
 import { countContent } from '../game/js/data/content-counts.js';
+import { FISH_ARCHETYPES, archetypeById } from '../game/js/fish/fish-archetypes.js';
+import { FISH_LOOKS, lookById } from '../game/js/fish/fish-looks.js';
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 
@@ -115,6 +117,25 @@ describe('data-integrity', () => {
       assert.match(rod.blankHex, HEX_RE);
       assert.match(rod.wrapHex, HEX_RE);
     }
+  });
+
+  it('validates 12 archetypes, all used, and valid looks with hex colours for all 24 species', () => {
+    const archKeys = Object.keys(FISH_ARCHETYPES);
+    assert.equal(archKeys.length, 12);
+    const usedArch = new Set(SPECIES_ROSTER.map((s) => s.archetype));
+    assert.equal(usedArch.size, 12);
+    for (const key of archKeys) {
+      assert.ok(usedArch.has(key), `Unused archetype ${key}`);
+    }
+    for (const sp of SPECIES_ROSTER) {
+      assert.ok(archetypeById(sp.archetype), `Missing archetype for ${sp.id}`);
+      const look = lookById(sp.id);
+      assert.ok(look, `Missing look for ${sp.id}`);
+      for (const f of ['back', 'side', 'belly', 'fin', 'iris'] as const) {
+        assert.match(look[f], HEX_RE, `Invalid look hex ${sp.id}.${f}: ${look[f]}`);
+      }
+    }
+    assert.equal(Object.keys(FISH_LOOKS).length, 24);
   });
 
   it('computes accurate Phase 1 and Phase 3 content counts', () => {
