@@ -203,10 +203,11 @@
 }
 
 .ledger-book {
-  border: 6px solid #6B3F2A;
+  border: 7px solid #5B3320;
   box-shadow:
-    0 0 0 1px #8A5A3C,
-    0 18px 42px rgba(0, 0, 0, 0.55);
+    inset 0 0 0 1px #9E734A,
+    0 0 0 1.5px #3D2013,
+    0 20px 46px rgba(0, 0, 0, 0.58);
 }
 
 .book-gutter {
@@ -214,22 +215,22 @@
   left: 50%;
   top: 0;
   bottom: 0;
-  width: 40px;
+  width: 44px;
   transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent 0%, rgba(43, 33, 24, 0.18) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(43, 33, 24, 0.08) 25%, rgba(43, 33, 24, 0.24) 50%, rgba(43, 33, 24, 0.08) 75%, transparent 100%);
   pointer-events: none;
 }
 
 .book-ribbon {
   position: absolute;
   left: 50%;
-  top: -4px;
-  bottom: -14px;
-  width: 14px;
+  top: -5px;
+  bottom: -18px;
+  width: 16px;
   transform: translateX(-50%);
-  background: #C8443C;
-  border-radius: 2px;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(90deg, #9C2E28 0%, #D24942 45%, #A6332D 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 96%, 0 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.38);
   pointer-events: none;
 }
 
@@ -369,13 +370,18 @@
 
 .ledger-new-pill {
   margin-left: 5px;
-  padding: 1px 5px;
+  padding: 0 5px;
   border-radius: 4px;
-  background: var(--berry-400);
-  color: var(--paper-100);
+  border: 1.5px solid #C83649;
+  background: rgba(224, 71, 91, 0.10);
+  color: #B62639;
   font-family: var(--font-condensed);
   font-weight: 800;
   font-size: 13px;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  display: inline-block;
+  transform: rotate(-2deg);
   vertical-align: middle;
 }
 

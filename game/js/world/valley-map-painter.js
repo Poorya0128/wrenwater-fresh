@@ -282,15 +282,33 @@ export function renderValleyMap(ctx, { unlockedWaters = ['willow'], frostyPlayab
  */
 export function renderMiniValleyMap(ctx, w, h) {
   ctx.save();
-  ctx.fillStyle = '#F6ECD4';
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 8, w * 0.5, h * 0.5, w * 0.72);
+  bg.addColorStop(0, '#FBF3DF');
+  bg.addColorStop(1, '#E6D4AC');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = '#6B5642';
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.2;
   ctx.strokeRect(3, 3, w - 6, h - 6);
+  ctx.lineWidth = 0.6;
+  ctx.strokeRect(6, 6, w - 12, h - 12);
 
-  // Mountains top right
-  ctx.fillStyle = '#DCE4EC';
+  // Woodland tree ink stipples on bottom-left corner
+  ctx.fillStyle = 'rgba(126, 143, 106, 0.55)';
+  ctx.strokeStyle = 'rgba(107, 86, 66, 0.45)';
+  ctx.lineWidth = 0.8;
+  for (const [tx, ty] of [[18, h * 0.42], [28, h * 0.48], [16, h * 0.56], [48, h * 0.38]]) {
+    ctx.beginPath();
+    ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Mountains top right with snow caps
+  ctx.strokeStyle = '#6B5642';
+  ctx.lineWidth = 1;
   for (const [px, py, ph] of [[w * 0.65, h * 0.34, 18], [w * 0.78, h * 0.30, 22], [w * 0.89, h * 0.35, 16]]) {
+    ctx.fillStyle = '#D0D9E3';
     ctx.beginPath();
     ctx.moveTo(px - 14, py);
     ctx.lineTo(px, py - ph);
@@ -298,6 +316,13 @@ export function renderMiniValleyMap(ctx, w, h) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = '#FBF6EB';
+    ctx.beginPath();
+    ctx.moveTo(px, py - ph);
+    ctx.lineTo(px - 5, py - ph * 0.65);
+    ctx.lineTo(px + 5, py - ph * 0.65);
+    ctx.closePath();
+    ctx.fill();
   }
 
   // Willow & Frostlight mini blobs
