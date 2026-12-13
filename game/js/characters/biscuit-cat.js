@@ -1,15 +1,15 @@
-// Draws Biscuit the ginger cat on the dock or in her winter basket (§3.13).
+// Draws Biscuit the ginger tabby cat matching Wren's storybook proportion, fur markings, and expression (§3.13).
 
-import { mixHex, mulLight, rgba, lightenHex } from '../core/color-kit.js';
+import { mixHex, mulLight, rgba, lightenHex, shadeHex } from '../core/color-kit.js';
 
-const BISCUIT_SCALE = 1.18;
+const BISCUIT_SCALE = 1.15;
 
-function outlineColor(hex) {
-  return rgba(mixHex(hex, '#1A120D', 0.65), 0.78);
+function ink(hex, alpha = 0.82) {
+  return rgba(mixHex(hex, '#1A110C', 0.68), alpha);
 }
 
 /**
- * Draws Biscuit sitting at stage anchor (x, y) with tabby stripes, amber iris eyes, whiskers, tail sway, and winter scarf.
+ * Draws Biscuit sitting at stage anchor (x, y) with sculpted haunch, tabby stripes, amber eyes, whiskers, and tail sway.
  */
 export function drawBiscuit(ctx, {
   x = 196,
@@ -20,248 +20,294 @@ export function drawBiscuit(ctx, {
   hopProgress = 0,
   winter = false,
 }) {
-  const cScale = 0.55 + 0.45 * (palette?.light ?? 0.8);
-  const ginger = mulLight('#E89B4C', cScale);
-  const gingerLit = lightenHex(ginger, 0.14);
-  const tailBase = mulLight('#DE8B3A', cScale);
-  const cream = mulLight('#F7E2BC', cScale);
-  const stripeCol = mulLight('#B86421', cScale);
-  const earInner = mulLight('#F29B8B', cScale);
-  const scarfCol = mulLight('#D9544D', cScale);
+  const cScale = 0.56 + 0.44 * (palette?.light ?? 0.8);
+  const rimHex = palette?.rim ?? '#FFE1C2';
+  const ginger = mulLight('#E89643', cScale);
+  const gingerLit = lightenHex(ginger, 0.16);
+  const gingerShade = shadeHex(ginger, 0.24);
+  const cream = mulLight('#FAECD0', cScale);
+  const stripeCol = mulLight('#AE581B', cScale);
+  const earInner = mulLight('#F49D8D', cScale);
+  const scarfCol = mulLight('#D94B43', cScale);
+  const out = ink(ginger);
 
   const hopY = hopProgress > 0 ? -Math.sin(Math.PI * hopProgress) * 10 : 0;
   const blink = animTime % 5.4 > 5.26;
-  const earLift = alertTimer > 0 ? -2 : 0;
-  const eyeScale = alertTimer > 0 ? 1.25 : 1.0;
+  const earLift = alertTimer > 0 ? -2.2 : 0;
+  const eyeScale = alertTimer > 0 ? 1.22 : 1.0;
 
   ctx.save();
   ctx.translate(x, y + hopY);
   ctx.scale(BISCUIT_SCALE, BISCUIT_SCALE);
 
-  // Shadow (stays grounded when hopping)
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  // 1. Contact shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
   ctx.beginPath();
-  ctx.ellipse(0, 1 - hopY, 15, 3.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 1 - hopY, 15.5, 3.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Winter woven wicker basket at Frostlight
+  // Optional Frostlight woven wicker basket
   if (winter) {
-    ctx.fillStyle = mulLight('#B08A52', cScale);
-    ctx.strokeStyle = outlineColor('#6D5229');
-    ctx.lineWidth = 1.35;
+    const basket = mulLight('#B28B50', cScale);
+    ctx.fillStyle = basket;
+    ctx.strokeStyle = ink('#5B4320');
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.roundRect(-19, -15, 38, 16, 6);
+    ctx.roundRect(-19, -14, 38, 15, 6);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = rgba(mulLight('#7A5B32', cScale), 0.7);
+    ctx.strokeStyle = rgba(mulLight('#75572F', cScale), 0.72);
     ctx.lineWidth = 1;
-    for (let bx = -13; bx <= 13; bx += 6.5) {
-      ctx.beginPath();
-      ctx.moveTo(bx, -14);
-      ctx.lineTo(bx, 0);
-      ctx.stroke();
-    }
     ctx.beginPath();
-    ctx.moveTo(-18, -8);
-    ctx.lineTo(18, -8);
+    for (let bx = -13; bx <= 13; bx += 6.5) {
+      ctx.moveTo(bx, -13);
+      ctx.lineTo(bx, 0);
+    }
+    ctx.moveTo(-18, -7);
+    ctx.lineTo(18, -7);
     ctx.stroke();
   }
 
-  // 2. Swaying ringed tabby tail
+  // 2. Swaying ringed tabby tail with cream tip
   ctx.save();
-  ctx.translate(-10, -4);
-  ctx.rotate(0.25 * Math.sin(1.6 * animTime));
+  ctx.translate(-9, -4);
+  ctx.rotate(0.24 * Math.sin(1.6 * animTime));
   ctx.lineCap = 'round';
-  ctx.strokeStyle = outlineColor(tailBase);
-  ctx.lineWidth = 7.4;
+  ctx.strokeStyle = out;
+  ctx.lineWidth = 7.2;
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(-13, -10, -6, -24);
+  ctx.quadraticCurveTo(-14, -9, -7, -23);
   ctx.stroke();
 
-  ctx.strokeStyle = tailBase;
-  ctx.lineWidth = 5;
+  ctx.strokeStyle = ginger;
+  ctx.lineWidth = 4.9;
   ctx.stroke();
 
-  // Tail rings
   ctx.strokeStyle = stripeCol;
-  ctx.lineWidth = 2;
-  for (const [tx0, ty0, tx1, ty1] of [[-5, -6, -8, -8], [-8, -12, -10, -14], [-8, -18, -6, -20]]) {
+  ctx.lineWidth = 1.9;
+  for (const [x0, y0, x1, y1] of [[-4.5, -5.5, -8.5, -7.5], [-8.2, -11, -10.8, -13.2], [-8.8, -16.8, -6.2, -19]]) {
     ctx.beginPath();
-    ctx.moveTo(tx0, ty0);
-    ctx.lineTo(tx1, ty1);
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
     ctx.stroke();
   }
 
   ctx.strokeStyle = cream;
-  ctx.lineWidth = 4.6;
+  ctx.lineWidth = 4.5;
   ctx.beginPath();
-  ctx.moveTo(-7.5, -19);
-  ctx.lineTo(-6, -24);
+  ctx.moveTo(-7.8, -18.5);
+  ctx.lineTo(-7, -23);
   ctx.stroke();
   ctx.restore();
 
-  // 3. Body & tufted cream chest ruff
-  const bodyGrad = ctx.createLinearGradient(-10, -24, 10, 0);
+  // 3. Sculpted seated feline torso & folded haunch curve
+  const bodyGrad = ctx.createLinearGradient(-10, -25, 11, 0);
   bodyGrad.addColorStop(0, gingerLit);
-  bodyGrad.addColorStop(1, ginger);
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = outlineColor(ginger);
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.ellipse(-2, -12, 12.5, 12.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  bodyGrad.addColorStop(0.6, ginger);
+  bodyGrad.addColorStop(1, gingerShade);
 
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = out;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(-11.5, -2);
+  ctx.bezierCurveTo(-15.0, -10, -11.5, -22.5, -1.5, -23.5);
+  ctx.bezierCurveTo(6.5, -24.0, 10.5, -17.5, 10.5, -9.5);
+  ctx.quadraticCurveTo(10.8, -1, 5.5, 0);
+  ctx.lineTo(-8.5, 0);
+  ctx.quadraticCurveTo(-11.5, 0, -11.5, -2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Back/haunch tiger stripes & soft cream chest ruff
+  ctx.save();
+  ctx.clip();
   ctx.fillStyle = cream;
   ctx.beginPath();
-  ctx.ellipse(3.5, -9, 6.4, 8.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(5.8, -12, 6.2, 8.8, 0.12, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = stripeCol;
-  ctx.lineWidth = 2.1;
+  ctx.lineWidth = 2.0;
   ctx.lineCap = 'round';
-  for (const sx of [-9.5, -6, -2.5]) {
+  for (const [sx, sy, ex, ey] of [[-11, -17, -6, -13], [-12.5, -12, -6.5, -8.5], [-10, -7, -4.5, -4.5]]) {
     ctx.beginPath();
-    ctx.moveTo(sx, -19);
-    ctx.quadraticCurveTo(sx - 2, -13, sx + 1, -8);
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo((sx + ex) * 0.5 - 1, (sy + ey) * 0.5, ex, ey);
     ctx.stroke();
   }
+  ctx.restore();
+  ctx.stroke();
 
-  // 4. Front legs & paws
-  for (const lx of [1.5, 7]) {
+  // Curved folded haunch crease & sunlit back rim
+  ctx.strokeStyle = rgba(stripeCol, 0.55);
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  ctx.arc(-5.2, -7.2, 6.5, -Math.PI * 0.65, Math.PI * 0.12);
+  ctx.stroke();
+
+  ctx.strokeStyle = rgba(rimHex, 0.42);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(4, -22);
+  ctx.quadraticCurveTo(10, -17, 10.2, -10);
+  ctx.stroke();
+
+  // 4. Neat seated front legs & delicate cream paws with tiny toe ticks
+  for (const [lx, w] of [[0.5, 4.2], [5.8, 4.1]]) {
     ctx.fillStyle = ginger;
-    ctx.strokeStyle = outlineColor(ginger);
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = out;
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
-    ctx.roundRect(lx, -8, 4.4, 8, 2);
+    ctx.roundRect(lx, -10.5, w, 10.5, 2.1);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = cream;
     ctx.beginPath();
-    ctx.ellipse(lx + 2.6, -0.8, 2.8, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(lx + w * 0.56, -1.0, 2.9, 1.6, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = ink(ginger, 0.55);
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(lx + w * 0.6, -1.6);
+    ctx.lineTo(lx + w * 0.65, -0.2);
+    ctx.stroke();
   }
 
   // Winter red scarf with knot end
   if (winter) {
     ctx.fillStyle = scarfCol;
-    ctx.strokeStyle = outlineColor(scarfCol);
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = ink(scarfCol);
+    ctx.lineWidth = 1.05;
     ctx.beginPath();
-    ctx.roundRect(-3, -20.5, 15, 5.2, 2.5);
+    ctx.roundRect(-2.5, -21, 14, 5, 2.5);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.roundRect(7, -17, 4.5, 8, 2);
+    ctx.roundRect(7, -17.5, 4.2, 7.5, 2);
     ctx.fill();
     ctx.stroke();
   }
 
-  // 5. Head with cheek tufts, ears, forehead tabby M, muzzle, amber iris eyes, whiskers
+  // 5. Head drawn first, with feline ears blended cleanly into the skull contour
   ctx.fillStyle = gingerLit;
-  ctx.strokeStyle = outlineColor(ginger);
-  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = out;
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.ellipse(6, -27, 9.6, 8.8, 0, 0, Math.PI * 2);
+  ctx.moveTo(-3.5, -29);
+  ctx.lineTo(-1.8, -32.5);
+  ctx.lineTo(1.2, -42.2 + earLift);
+  ctx.lineTo(5.6, -34.2);
+  ctx.lineTo(7.4, -34.2);
+  ctx.lineTo(11.6, -41.2 + earLift);
+  ctx.lineTo(13.2, -31.2);
+  ctx.quadraticCurveTo(14.6, -27.2, 13.2, -22.5);
+  ctx.quadraticCurveTo(9.2, -18.8, 3.2, -19.2);
+  ctx.quadraticCurveTo(-2.5, -20.0, -4.4, -24.2);
+  ctx.quadraticCurveTo(-3.2, -25.8, -3.5, -29);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Forehead tabby M stripes
-  ctx.strokeStyle = stripeCol;
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.moveTo(4, -34.5);
-  ctx.lineTo(5, -31.5);
-  ctx.moveTo(6.5, -35);
-  ctx.lineTo(6.8, -31.5);
-  ctx.moveTo(9, -34.2);
-  ctx.lineTo(8.5, -31.5);
-  ctx.stroke();
-
-  // Ears
+  // Inner peach ear triangles
   for (const pts of [
-    [[0, -33], [2.5, -42.5 + earLift], [7, -34]],
-    [[7, -34], [12.5, -41.5 + earLift], [13.5, -31]],
+    [[-0.8, -32.8], [1.3, -40.0 + earLift], [4.6, -33.6]],
+    [[7.4, -33.6], [11.3, -39.2 + earLift], [12.3, -31.6]],
   ]) {
-    ctx.fillStyle = ginger;
-    ctx.strokeStyle = outlineColor(ginger);
-    ctx.lineWidth = 1.2;
+    ctx.fillStyle = earInner;
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
     ctx.lineTo(pts[1][0], pts[1][1]);
     ctx.lineTo(pts[2][0], pts[2][1]);
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = earInner;
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0] * 0.7 + pts[2][0] * 0.3, pts[0][1] * 0.8 + pts[1][1] * 0.2);
-    ctx.lineTo(pts[1][0], pts[1][1] + 2.6);
-    ctx.lineTo(pts[2][0] * 0.7 + pts[0][0] * 0.3, pts[2][1] * 0.8 + pts[1][1] * 0.2);
-    ctx.closePath();
-    ctx.fill();
   }
 
-  // Muzzle, cute pink nose & cat smile
+  // Forehead tabby M stripes & cheek stripes
+  ctx.strokeStyle = stripeCol;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(3.8, -34.2);
+  ctx.lineTo(4.6, -31.4);
+  ctx.moveTo(6.2, -34.6);
+  ctx.lineTo(6.5, -31.2);
+  ctx.moveTo(8.6, -34.0);
+  ctx.lineTo(8.2, -31.3);
+  ctx.moveTo(-1.2, -26.5);
+  ctx.lineTo(1.6, -25.8);
+  ctx.moveTo(-1.8, -24.4);
+  ctx.lineTo(1.2, -24.1);
+  ctx.stroke();
+
+  // Soft cream muzzle + pink nose + curved cat smile
   ctx.fillStyle = cream;
   ctx.beginPath();
-  ctx.ellipse(10, -24, 4.4, 3.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(9.8, -23.6, 4.4, 3.0, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#E0475B';
   ctx.beginPath();
-  ctx.moveTo(11.8, -25.8);
-  ctx.lineTo(14.6, -25.8);
-  ctx.lineTo(13.2, -23.8);
+  ctx.moveTo(9.4, -25.4);
+  ctx.lineTo(12.2, -25.4);
+  ctx.lineTo(10.8, -23.6);
   ctx.closePath();
   ctx.fill();
 
   ctx.strokeStyle = '#6A3820';
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 0.95;
   ctx.beginPath();
-  ctx.arc(11.2, -23, 1.4, 0, Math.PI * 0.9);
+  ctx.arc(9.4, -22.8, 1.3, 0, Math.PI * 0.92);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(12.0, -22.8, 1.3, 0.08 * Math.PI, Math.PI);
   ctx.stroke();
 
   // Expressive amber iris eyes (+ night glint)
-  for (const ex of [5.5, 10.6]) {
+  for (const [ex, ew] of [[5.2, 1.75], [10.6, 1.55]]) {
     if (blink) {
       ctx.strokeStyle = '#2B2118';
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
-      ctx.moveTo(ex - 1.5, -28);
-      ctx.lineTo(ex + 1.5, -28);
+      ctx.moveTo(ex - ew, -27.8);
+      ctx.lineTo(ex + ew, -27.8);
       ctx.stroke();
     } else {
       ctx.fillStyle = mulLight('#E8A63C', cScale);
       ctx.strokeStyle = '#2B2118';
       ctx.lineWidth = 0.7;
       ctx.beginPath();
-      ctx.ellipse(ex, -28, 1.8 * eyeScale, 2.3 * eyeScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex, -27.8, ew * eyeScale, 2.2 * eyeScale, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#1D1820';
       ctx.beginPath();
-      ctx.ellipse(ex + 0.1, -28, 0.85 * eyeScale, 1.8 * eyeScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex + 0.15, -27.8, ew * 0.46 * eyeScale, 1.7 * eyeScale, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = palette?.isNight ? rgba('#E8FF8A', 0.7) : '#FFFFFF';
+      ctx.fillStyle = palette?.isNight ? rgba('#E8FF8A', 0.75) : '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(ex - 0.5, -28.9, 0.75, 0, Math.PI * 2);
+      ctx.arc(ex - 0.35, -28.6, 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  // Whiskers
-  ctx.strokeStyle = rgba('#FFF6E3', 0.78);
-  ctx.lineWidth = 1;
-  for (const wy of [-26, -24, -22]) {
+  // Delicate whiskers on both cheeks
+  ctx.strokeStyle = rgba('#FFF6E3', 0.62);
+  ctx.lineWidth = 0.75;
+  for (const [wx0, wy0, wx1, wy1] of [
+    [11.4, -24.2, 18.0, -25.4],
+    [11.6, -23.4, 18.5, -23.5],
+    [11.2, -22.6, 17.6, -21.7],
+    [5.8, -23.8, -0.4, -25.0],
+    [5.6, -23.0, -0.6, -23.1],
+  ]) {
     ctx.beginPath();
-    ctx.moveTo(12, -24);
-    ctx.lineTo(20.5, wy);
+    ctx.moveTo(wx0, wy0);
+    ctx.lineTo(wx1, wy1);
     ctx.stroke();
   }
 
