@@ -67,27 +67,240 @@ function drawItemArtCanvas(canvas, item) {
   ctx.clearRect(0, 0, W, H);
 
   if (item.kind === 'rod') {
-    ctx.strokeStyle = item.colorHex || '#B98B5A';
-    ctx.lineWidth = 4;
+    const rodProfiles = {
+      'willow-switch': {
+        blank: '#9F6D3E', blankHi: '#C8925A', wrap: '#5B643A', trim: '#D4C29A',
+        grip: '#87633E', seat: '#5C442E', reel: '#8B949E', spool: '#DDE3EA',
+        archY: -7, nodes: false, rustic: true, starlit: false, evaSplit: false, twoHand: false,
+      },
+      'reedcane': {
+        blank: '#D4B458', blankHi: '#F0DA8A', wrap: '#7D3220', trim: '#C99F42',
+        grip: '#D9B57A', seat: '#C69D42', reel: '#C9A04A', spool: '#EFE0B2',
+        archY: -5, nodes: true, rustic: false, starlit: false, evaSplit: false, twoHand: false,
+      },
+      'ashwood': {
+        blank: '#8A4528', blankHi: '#CF7E48', wrap: '#382218', trim: '#E0B24C',
+        grip: '#C99C6A', seat: '#3D2618', reel: '#525E6B', spool: '#D4A84E',
+        archY: -4, nodes: false, rustic: false, starlit: false, evaSplit: true, twoHand: false,
+      },
+      'heron-carbon': {
+        blank: '#27303D', blankHi: '#627B9B', wrap: '#1BB5AC', trim: '#DCE6F0',
+        grip: '#262C36', seat: '#188E88', reel: '#C9D3E0', spool: '#1FA6A6',
+        archY: -3.5, nodes: false, rustic: false, starlit: false, evaSplit: true, twoHand: false,
+      },
+      'starlit-spey': {
+        blank: '#333880', blankHi: '#6C7EE0', wrap: '#DCE8FF', trim: '#F2CC6B',
+        grip: '#DFC592', seat: '#C9A652', reel: '#E0E8F5', spool: '#F2CC6B',
+        archY: -4.5, nodes: false, rustic: false, starlit: true, evaSplit: false, twoHand: true,
+      },
+    };
+    const p = rodProfiles[item.id] || {
+      blank: item.blankHex || '#B98B5A', blankHi: '#DFC08E', wrap: item.wrapHex || '#6B4426', trim: '#D6B87A',
+      grip: '#D4B185', seat: '#9C7414', reel: '#9AA3AE', spool: '#E8EDF2',
+      archY: -4, nodes: false, rustic: false, starlit: false, evaSplit: false, twoHand: false,
+    };
+
+    const p0 = { x: 10, y: H - 10 };
+    const p2 = { x: W - 12, y: 10 };
+    const pc = { x: W * 0.52, y: (p0.y + p2.y) * 0.5 + p.archY };
+    const qPt = (t) => {
+      const m = 1 - t;
+      return {
+        x: m * m * p0.x + 2 * m * t * pc.x + t * t * p2.x,
+        y: m * m * p0.y + 2 * m * t * pc.y + t * t * p2.y,
+      };
+    };
+    const qTan = (t) => {
+      const m = 1 - t;
+      const dx = 2 * m * (pc.x - p0.x) + 2 * t * (p2.x - pc.x);
+      const dy = 2 * m * (pc.y - p0.y) + 2 * t * (p2.y - pc.y);
+      const len = Math.hypot(dx, dy) || 1;
+      return { x: dx / len, y: dy / len };
+    };
+
+    ctx.save();
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Soft drop shadow beneath rod
+    ctx.strokeStyle = 'rgba(43, 33, 24, 0.14)';
+    ctx.lineWidth = 4.2;
     ctx.beginPath();
-    ctx.moveTo(22, H - 10);
-    ctx.quadraticCurveTo(W * 0.5, H * 0.35, W - 20, 10);
+    ctx.moveTo(p0.x, p0.y + 3);
+    ctx.quadraticCurveTo(pc.x, pc.y + 3, p2.x, p2.y + 3);
     ctx.stroke();
-    ctx.strokeStyle = item.wrapHex || '#2B2118';
-    ctx.lineWidth = 2;
-    for (const f of [0.28, 0.52, 0.74]) {
-      const rx = 22 + (W - 42) * f;
-      const ry = H - 10 - (H - 22) * f;
+
+    // Tapered rod blank (6 segments from thick butt to slender tip)
+    const segs = 6;
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const a = qPt(t0);
+      const b = qPt(t1);
+      const w = 4.6 - t0 * 3.1;
+      ctx.strokeStyle = 'rgba(26, 17, 12, 0.72)';
+      ctx.lineWidth = w + 1.5;
       ctx.beginPath();
-      ctx.moveTo(rx - 2, ry - 4);
-      ctx.lineTo(rx + 2, ry + 4);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = p.blank;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = p.blankHi;
+      ctx.lineWidth = Math.max(0.7, w * 0.34);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y - 0.8);
+      ctx.lineTo(b.x, b.y - 0.7);
       ctx.stroke();
     }
-    ctx.fillStyle = '#D4B185';
+
+    // Handle styles (rustic hemp, classic cigar cork, split grip, two-handed spey)
+    const drawGripSpan = (tA, tB, w, col) => {
+      const a = qPt(tA);
+      const b = qPt(tB);
+      ctx.strokeStyle = '#2B1D14';
+      ctx.lineWidth = w + 1.4;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    };
+
+    if (p.evaSplit) {
+      drawGripSpan(0.0, 0.08, 6.2, p.grip);
+      drawGripSpan(0.14, 0.24, 6.0, p.grip);
+    } else if (p.twoHand) {
+      drawGripSpan(0.0, 0.16, 6.4, p.grip);
+      drawGripSpan(0.21, 0.30, 5.8, p.grip);
+    } else {
+      drawGripSpan(0.02, 0.22, 6.2, p.grip);
+    }
+
+    if (p.rustic) {
+      // Twine cross-hatch & small bark nubs
+      ctx.strokeStyle = '#4A3622';
+      ctx.lineWidth = 1.0;
+      for (const ft of [0.05, 0.10, 0.15, 0.38, 0.64]) {
+        const pt = qPt(ft);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, ft < 0.2 ? 3.0 : 2.1, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Reel seat & metallic butt cap
+    drawGripSpan(0.14, 0.20, 6.0, p.seat);
+    const buttCap = qPt(0);
+    ctx.fillStyle = p.trim;
+    ctx.strokeStyle = '#2B1D14';
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.roundRect(14, H - 16, 26, 7, 3);
+    ctx.arc(buttCap.x, buttCap.y, 3.6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    // Mounted reel beneath seat (distinct spool, wound line, foot & crank handle)
+    const seatMid = qPt(0.165);
+    const seatTan = qTan(0.165);
+    const rPos = { x: seatMid.x - seatTan.y * 8.5, y: seatMid.y + seatTan.x * 8.5 };
+    ctx.strokeStyle = p.seat;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(seatMid.x, seatMid.y);
+    ctx.lineTo(rPos.x, rPos.y);
+    ctx.stroke();
+
+    ctx.fillStyle = p.reel;
+    ctx.strokeStyle = '#2B2118';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(rPos.x, rPos.y, 6.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.spool;
+    ctx.beginPath();
+    ctx.arc(rPos.x, rPos.y, 3.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = p.trim;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(rPos.x, rPos.y);
+    ctx.lineTo(rPos.x + 6.5, rPos.y + 2.5);
+    ctx.stroke();
+    ctx.fillStyle = '#2B2118';
+    ctx.beginPath();
+    ctx.arc(rPos.x + 7, rPos.y + 2.6, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ferrule rings, silk wraps, bamboo nodes & 6 graduated guides + tip-top
+    const guideTs = [0.30, 0.44, 0.58, 0.72, 0.85, 1.0];
+    for (let gi = 0; gi < guideTs.length; gi++) {
+      const t = guideTs[gi];
+      const gp = qPt(t);
+      const gt = qTan(t);
+      const nx = gt.y;
+      const ny = -gt.x;
+
+      // Wrap band + trim accent
+      ctx.strokeStyle = p.wrap;
+      ctx.lineWidth = 5.4 - t * 2.6;
+      ctx.beginPath();
+      ctx.moveTo(gp.x - gt.x * 2.4, gp.y - gt.y * 2.4);
+      ctx.lineTo(gp.x + gt.x * 2.4, gp.y + gt.y * 2.4);
+      ctx.stroke();
+
+      if (p.nodes && gi < guideTs.length - 1) {
+        const np = qPt(t - 0.06);
+        const nt = qTan(t - 0.06);
+        ctx.strokeStyle = '#4A2B12';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(np.x + nt.y * 2.6, np.y - nt.x * 2.6);
+        ctx.lineTo(np.x - nt.y * 2.6, np.y + nt.x * 2.6);
+        ctx.stroke();
+      }
+
+      // Guide leg & metallic ring pointing downward beneath blank
+      const stand = 5.5 - t * 2.6;
+      const rx = gp.x - nx * stand;
+      const ry = gp.y - ny * stand;
+      ctx.strokeStyle = '#4A4E58';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(gp.x - gt.x * 1.6, gp.y - gt.y * 1.6);
+      ctx.lineTo(rx, ry);
+      ctx.stroke();
+
+      ctx.strokeStyle = p.trim;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.5 - t * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Starlit Spey signature sparkle right at the tip-top
+    if (p.starlit) {
+      ctx.strokeStyle = '#FFF9E2';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(p2.x - 4.5, p2.y);
+      ctx.lineTo(p2.x + 4.5, p2.y);
+      ctx.moveTo(p2.x, p2.y - 4.5);
+      ctx.lineTo(p2.x, p2.y + 4.5);
+      ctx.stroke();
+    }
+    ctx.restore();
   } else if (item.kind === 'reel') {
     ctx.fillStyle = item.colorHex || '#9AA3AE';
     ctx.beginPath();

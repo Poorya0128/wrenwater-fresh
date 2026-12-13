@@ -15,9 +15,17 @@ import { drawnFishLength, fishBoundingBox, drawFish } from '../fish/fish-painter
  * Draws the custom bent rod attached to Wren's hands inside drawWren's transformed space.
  */
 export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPointStage = null, buttStage = { x: 112, y: 212 }) {
-  const cScale = 0.48 + 0.52 * (palette?.light ?? 0.8);
-  const blankCol = mulLight(rodItem?.colorHex || '#C9965B', cScale);
+  const cScale = 0.52 + 0.48 * (palette?.light ?? 0.8);
+  const blankCol = mulLight(rodItem?.blankHex || '#B98B5A', cScale);
+  const wrapCol = mulLight(rodItem?.wrapHex || '#6B4426', cScale);
   const reelCol = mulLight(reelItem?.colorHex || '#B4BAC4', cScale);
+  const isBamboo = rodItem?.id === 'reedcane';
+  const isCarbon = rodItem?.id === 'heron-carbon' || rodItem?.id === 'starlit-spey';
+  const isStarlit = rodItem?.id === 'starlit-spey';
+  const handleCol = mulLight(isCarbon ? '#2E3440' : '#D4B185', cScale);
+  const foregripCol = mulLight(isStarlit ? '#D8BA7C' : isCarbon ? '#1FA6A6' : '#C89E6E', cScale);
+  const seatMetal = mulLight(isStarlit ? '#E6C978' : isCarbon ? '#8FA2B4' : '#C9A04A', cScale);
+
   return function drawRodInLocal(ctx, { butt, angleRad, u }) {
     const angleDeg = (angleRad * 180) / Math.PI;
     const bendPx = tension > 0.01 ? 8 + clamp(tension, 0, 1.2) * 34 : 0;
@@ -25,41 +33,199 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
       ? { x: butt.x + (pullPointStage.x - buttStage.x), y: butt.y + (pullPointStage.y - buttStage.y) }
       : { x: butt.x + 150, y: butt.y + 80 };
     const geom = rodGeometry(butt, angleDeg, tension, localPull, bendPx);
+    const ptAt = (t) => {
+      const m = 1 - t;
+      return {
+        x: m * m * butt.x + 2 * m * t * geom.control.x + t * t * geom.tip.x,
+        y: m * m * butt.y + 2 * m * t * geom.control.y + t * t * geom.tip.y,
+      };
+    };
+    const tanAt = (t) => {
+      const m = 1 - t;
+      const dx = 2 * m * (geom.control.x - butt.x) + 2 * t * (geom.tip.x - geom.control.x);
+      const dy = 2 * m * (geom.control.y - butt.y) + 2 * t * (geom.tip.y - geom.control.y);
+      const len = Math.hypot(dx, dy) || 1;
+      return { x: dx / len, y: dy / len };
+    };
 
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.strokeStyle = rgba(mixHex(blankCol, '#000000', 0.45), 0.7);
+    ctx.lineJoin = 'round';
+
+    // 1. Dark outline & tapered multi-segment rod blank (butt -> tip)
+    const segs = 6;
+    const outlineCol = rgba(mixHex(blankCol, '#0D0805', 0.65), 0.78);
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const p0 = ptAt(t0);
+      const p1 = ptAt(t1);
+      const w = lerp(3.4, 1.05, t0);
+      ctx.strokeStyle = outlineCol;
+      ctx.lineWidth = w + 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const p0 = ptAt(t0);
+      const p1 = ptAt(t1);
+      const w = lerp(3.2, 1.0, t0);
+      ctx.strokeStyle = blankCol;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+
+      // Subtle glossy top highlight along blank
+      ctx.strokeStyle = rgba(mixHex(blankCol, '#FFFFFF', 0.45), 0.42);
+      ctx.lineWidth = Math.max(0.55, w * 0.28);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y - 0.6);
+      ctx.lineTo(p1.x, p1.y - 0.5);
+      ctx.stroke();
+    }
+
+    // 2. Bamboo nodes or metallic wrap rings + line guide rings along blank
+    const guideTs = [0.26, 0.42, 0.58, 0.73, 0.87, 1.0];
+    for (let gi = 0; gi < guideTs.length; gi++) {
+      const t = guideTs[gi];
+      const gp = ptAt(t);
+      const gt = tanAt(t);
+      // Normal pointing down/right away from top side
+      const nx = -gt.y;
+      const ny = gt.x;
+      const sideSign = ny >= 0 ? 1 : -1;
+      const stand = lerp(4.2, 1.8, t) * sideSign;
+      const ringR = lerp(2.0, 1.15, t);
+
+      // Decorative thread wrap collar
+      ctx.strokeStyle = wrapCol;
+      ctx.lineWidth = lerp(3.6, 1.6, t);
+      ctx.beginPath();
+      ctx.moveTo(gp.x - gt.x * 1.5, gp.y - gt.y * 1.5);
+      ctx.lineTo(gp.x + gt.x * 1.5, gp.y + gt.y * 1.5);
+      ctx.stroke();
+
+      if (isBamboo && gi < guideTs.length - 1) {
+        ctx.strokeStyle = rgba('#3A2410', 0.65);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(gp.x - nx * 1.8, gp.y - ny * 1.8);
+        ctx.lineTo(gp.x + nx * 1.8, gp.y + ny * 1.8);
+        ctx.stroke();
+      }
+
+      // Guide foot + metallic O-ring
+      const rx = gp.x + nx * stand;
+      const ry = gp.y + ny * stand;
+      ctx.strokeStyle = seatMetal;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(gp.x, gp.y);
+      ctx.lineTo(rx, ry);
+      ctx.stroke();
+      ctx.strokeStyle = mulLight('#E8EDF5', cScale);
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(rx, ry, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 3. Contoured rear handle, metallic reel seat, and foregrip
+    const buttBack = { x: butt.x - u.x * 10, y: butt.y - u.y * 10 };
+    const gripEnd = { x: butt.x + u.x * 8, y: butt.y + u.y * 8 };
+    const seatEnd = { x: butt.x + u.x * 18, y: butt.y + u.y * 18 };
+    const foreEnd = { x: butt.x + u.x * 27, y: butt.y + u.y * 27 };
+
+    ctx.strokeStyle = outlineCol;
+    ctx.lineWidth = 6.2;
+    ctx.beginPath();
+    ctx.moveTo(buttBack.x, buttBack.y);
+    ctx.lineTo(gripEnd.x, gripEnd.y);
+    ctx.stroke();
+    ctx.strokeStyle = handleCol;
     ctx.lineWidth = 4.6;
-    ctx.beginPath();
-    ctx.moveTo(butt.x, butt.y);
-    ctx.quadraticCurveTo(geom.control.x, geom.control.y, geom.tip.x, geom.tip.y);
     ctx.stroke();
 
-    ctx.strokeStyle = blankCol;
-    ctx.lineWidth = 2.6;
+    // Brass / chrome butt cap
+    ctx.fillStyle = seatMetal;
+    ctx.strokeStyle = outlineCol;
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.moveTo(butt.x, butt.y);
-    ctx.quadraticCurveTo(geom.control.x, geom.control.y, geom.tip.x, geom.tip.y);
-    ctx.stroke();
-
-    // Cork grip + brass rings + reel
-    ctx.strokeStyle = mulLight('#D4B185', cScale);
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(butt.x - u.x * 8, butt.y - u.y * 8);
-    ctx.lineTo(butt.x + u.x * 20, butt.y + u.y * 20);
-    ctx.stroke();
-
-    const rx = butt.x + 16 * u.x - 6 * u.y;
-    const ry = butt.y + 16 * u.y + 6 * u.x;
-    ctx.fillStyle = reelCol;
-    ctx.strokeStyle = rgba(mixHex(reelCol, '#000000', 0.5), 0.7);
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(rx, ry, 6.2, 0, Math.PI * 2);
+    ctx.arc(buttBack.x, buttBack.y, 2.7, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Metallic reel seat & foregrip collar
+    ctx.strokeStyle = seatMetal;
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(gripEnd.x, gripEnd.y);
+    ctx.lineTo(seatEnd.x, seatEnd.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = foregripCol;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(seatEnd.x, seatEnd.y);
+    ctx.lineTo(foreEnd.x, foreEnd.y);
+    ctx.stroke();
+
+    // 4. Detailed spinning/centrepin reel clamped beneath the reel seat
+    const seatMidX = (gripEnd.x + seatEnd.x) * 0.5;
+    const seatMidY = (gripEnd.y + seatEnd.y) * 0.5;
+    const reelNormX = -u.y;
+    const reelNormY = u.x;
+    const rx = seatMidX + reelNormX * 7.2;
+    const ry = seatMidY + reelNormY * 7.2;
+
+    // Reel foot stem
+    ctx.strokeStyle = seatMetal;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(seatMidX, seatMidY);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+
+    // Outer spool drum + wound line + inner arbor + crank arm
+    ctx.fillStyle = reelCol;
+    ctx.strokeStyle = rgba(mixHex(reelCol, '#0D0906', 0.62), 0.85);
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 5.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = rgba('#F4F0E0', 0.55);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = seatMetal;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crank arm & knob
+    ctx.strokeStyle = mulLight('#4A3628', cScale);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx + 4.8, ry + 2.8);
+    ctx.stroke();
+    ctx.fillStyle = mulLight('#2B1D14', cScale);
+    ctx.beginPath();
+    ctx.arc(rx + 5.2, ry + 3.0, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
+    return geom.tip;
   };
 }
 
@@ -67,6 +233,7 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
  * Computes stage-space rod tip coordinates matching makeRodDrawer geometry.
  */
 export function computeStageRodTip({ wrenResult, view }) {
+  if (wrenResult?.tipStage) return wrenResult.tipStage;
   const butt = wrenResult?.buttStage || { x: 112, y: 212 };
   const angleDeg = ((wrenResult?.angleRad ?? -0.55) * 180) / Math.PI;
   const T = view?.fight?.T || 0;

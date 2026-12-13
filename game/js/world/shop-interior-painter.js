@@ -356,26 +356,49 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   ctx.fillStyle = '#4A2F1E';
   ctx.fillRect(6, 294, 72, 8);
   ctx.fillRect(6, 444, 62, 8);
-  const rodCols = ['#B98B5A', '#C9965B', '#8F6A4A', '#4B5B6C', '#6F5CA8'];
-  for (let i = 0; i < 5; i++) {
+  const rackRods = [
+    { blank: '#9F6D3E', grip: '#87633E', wrap: '#5B643A', reel: '#8B949E' },
+    { blank: '#D4B458', grip: '#D9B57A', wrap: '#7D3220', reel: '#C9A04A' },
+    { blank: '#8A4528', grip: '#C99C6A', wrap: '#E0B24C', reel: '#525E6B' },
+    { blank: '#27303D', grip: '#262C36', wrap: '#1BB5AC', reel: '#C9D3E0' },
+    { blank: '#333880', grip: '#DFC592', wrap: '#F2CC6B', reel: '#E0E8F5' },
+  ];
+  for (let i = 0; i < rackRods.length; i++) {
+    const r = rackRods[i];
     const bx = 18 + i * 13;
     const tx = bx + 18;
     const ty = 205 + i * 18;
-    ctx.strokeStyle = rodCols[i];
-    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = r.blank;
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(bx, 558);
     ctx.lineTo(tx, ty);
     ctx.stroke();
-    // Cork grip & brass reel seat near butt
-    ctx.strokeStyle = '#C9965B';
+    // Handle & locking reel seat
+    ctx.strokeStyle = r.grip;
     ctx.lineWidth = 5.5;
     ctx.beginPath();
-    ctx.moveTo(bx + 1, 540);
+    ctx.moveTo(bx + 0.6, 548);
     ctx.lineTo(bx + 3.2, 502);
     ctx.stroke();
     ctx.fillStyle = '#D6AE52';
-    ctx.fillRect(bx + 2, 496, 5, 7);
+    ctx.fillRect(bx + 1.5, 496, 5.2, 7);
+    // Tiny mounted reel & guide wrap ticks
+    ctx.fillStyle = r.reel;
+    ctx.beginPath();
+    ctx.arc(bx + 6.5, 499, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = r.wrap;
+    ctx.lineWidth = 2.0;
+    for (const f of [0.32, 0.56, 0.78]) {
+      const gx = bx + (tx - bx) * f;
+      const gy = 558 + (ty - 558) * f;
+      ctx.beginPath();
+      ctx.moveTo(gx - 2, gy);
+      ctx.lineTo(gx + 3, gy - 1);
+      ctx.stroke();
+    }
   }
 
   // 8. Ottilie behind the counter (before counter front panel)

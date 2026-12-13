@@ -1046,9 +1046,9 @@ async function boot() {
             const charKey = `${view.waterId}|${resolvedPose}|${s.equipped.rod}|${s.equipped.reel}|${Math.round(pal.light * 20)}|${pal.isNight ? 1 : 0}|${animSlot}`;
             if (!idleCharCache || idleCharCache.key !== charKey) {
               const ox = 55;
-              const oy = 95;
-              const cw = 260;
-              const ch = 220;
+              const oy = 68;
+              const cw = 265;
+              const ch = 248;
               const c = idleCharCache ? idleCharCache.canvas : (() => {
                 const nc = document.createElement('canvas');
                 nc.width = cw;
