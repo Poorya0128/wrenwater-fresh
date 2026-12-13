@@ -115,6 +115,20 @@
   --page-bg: #0B0F1A;
   --focus-ring: #FFF3C4;
   --paper-grain-url: none;
+
+  /* Component surface & state tokens (§4.1) */
+  --btn-primary-text: #3A1606;
+  --btn-secondary-text: #032A2A;
+  --btn-coin-bottom: #D9A21E;
+  --btn-coin-text: #4A3200;
+  --btn-coin-edge: #9C7414;
+  --btn-danger-top: #F07A86;
+  --btn-danger-bottom: #C23048;
+  --btn-danger-text: #FFF4F2;
+  --keycap-border: #3A4B66;
+  --keycap-lip: #0E1420;
+  --ink-panel-bg: rgba(18, 26, 42, 0.92);
+  --overlay-dim: rgba(8, 10, 18, 0.55);
 }
 
 *, *::before, *::after {
@@ -222,7 +236,7 @@ button:disabled, select:disabled, input:disabled,
   font-family: var(--font-serif);
   font-weight: 400;
   font-size: 22px;
-  line-height: 1.15;
+  line-height: 1.3;
 }
 
 .type-headline {

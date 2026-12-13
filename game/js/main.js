@@ -3,9 +3,12 @@
 import { loadGameFonts, canvasFont } from './core/font-loader.js';
 import { fitScreen, LOGICAL_WIDTH, LOGICAL_HEIGHT } from './core/screen-scaler.js';
 import { createGameLoop } from './core/game-loop.js';
+import { initPaperGrain } from './ui/icon-set.js';
+import { renderComponentSheet } from './ui/component-sheet.js';
 
 async function boot() {
   const screenEl = document.getElementById('screen');
+  const uiEl = document.getElementById('ui');
   const worldCanvas = document.getElementById('world-canvas');
   const fxCanvas = document.getElementById('fx-canvas');
   const worldCtx = worldCanvas.getContext('2d');
@@ -13,6 +16,7 @@ async function boot() {
   const params = new URLSearchParams(window.location.search);
   const debugEnabled = params.get('debug') === '1';
   const stepMode = debugEnabled && params.get('step') === '1';
+  const photoMode = params.get('photo');
 
   const consoleErrors = [];
   window.addEventListener('error', (e) => {
@@ -23,10 +27,17 @@ async function boot() {
   });
 
   await loadGameFonts();
+  initPaperGrain();
 
   const applyScale = () => fitScreen(screenEl, [worldCanvas, fxCanvas]);
   applyScale();
   window.addEventListener('resize', applyScale);
+
+  if (photoMode === 'components') {
+    renderComponentSheet(uiEl);
+    document.documentElement.dataset.photoReady = 'yes';
+    return;
+  }
 
   let animTime = 0;
 
