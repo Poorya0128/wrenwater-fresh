@@ -8,7 +8,7 @@ import { paintSkyGradient, drawCloudLayer } from './sky-painter.js';
 import { drawStars, drawCelestialBody, drawAurora } from './celestial-painter.js';
 import { drawReflectionBand, drawPerspectiveLakeShimmer, drawGlitterPath, drawSurfaceLineAndRipples } from './water-surface.js';
 import { drawWaterBody, drawLightShafts, drawCaustics, drawLakebed, drawMotesAndBubbles, drawDepthHaze } from './underwater-painter.js';
-import { paintWillowFarLand, paintWillowMidLand, drawWeepingWillows, drawWillowUnderwaterProps, drawWillowSurfacePlants, drawWillowDockForeground, drawWillowLife } from './landscape-willow.js';
+import { paintWillowFarLand, paintWillowMidLand, drawWeepingWillows, paintWillowUnderwaterStatic, drawWillowUnderwaterProps, drawWillowSurfacePlants, drawWillowDockForeground, drawWillowLife } from './landscape-willow.js';
 import { drawPostGrade } from './post-grade.js';
 
 /**
@@ -141,7 +141,7 @@ export function createSceneComposer() {
     drawLightShafts(ctx, palette, water, weatherId, animTime);
 
     // 12. Caustic shimmer
-    drawCaustics(ctx, palette, water.id, animTime);
+    drawCaustics(ctx, palette, water, animTime);
 
     // 13. Lakebed and pebbles (cached)
     const lakebedCanvas = layerCache.getOrDraw('lakebed', STAGE_WIDTH, STAGE_HEIGHT, cacheParams, (c) => {
@@ -149,8 +149,12 @@ export function createSceneComposer() {
     });
     ctx.drawImage(lakebedCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
 
-    // 14. Underwater plants and props
+    // 14. Underwater plants and props (cached static boulders/rowboat + swaying plants)
     if (water.id === 'willow') {
+      const uwStaticCanvas = layerCache.getOrDraw('uwStatic', STAGE_WIDTH, STAGE_HEIGHT, cacheParams, (c) => {
+        paintWillowUnderwaterStatic(c, palette);
+      });
+      ctx.drawImage(uwStaticCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
       drawWillowUnderwaterProps(ctx, palette, animTime, sway);
     } else if (drawFrostlightLandscape) {
       drawFrostlightLandscape('underwater', ctx, palette, weatherId, aurLevel, animTime);

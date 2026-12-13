@@ -77,15 +77,17 @@ const LILY_PADS = (() => {
 })();
 
 const EELGRASS = (() => {
-  const rng = createRandom(hashSeed('willow', 'eelgrass'));
-  return Array.from({ length: 8 }, (_, i) => {
-    const x = 275 + i * 44 + rng.range(-10, 10);
+  const rng = createRandom(hashSeed('willow-v3', 'eelgrass'));
+  const xs = [195, 255, 315, 385, 455, 520, 585, 645, 695, 865, 915];
+  return xs.map((bx) => {
+    const x = bx + rng.range(-8, 8);
     const blades = rng.int(5, 9);
     const list = [];
     for (let b = 0; b < blades; b++) {
       list.push({
-        dx: rng.range(-10, 10),
-        h: rng.range(40, 110),
+        dx: rng.range(-12, 12),
+        h: rng.range(42, 118),
+        w: rng.range(2.2, 3.8),
         phase: rng.range(0, Math.PI * 2),
       });
     }
@@ -93,12 +95,22 @@ const EELGRASS = (() => {
   });
 })();
 
+const BG_PONDWEED = (() => {
+  const rng = createRandom(hashSeed('willow-v2', 'pondweed'));
+  return Array.from({ length: 10 }, (_, i) => ({
+    x: 240 + i * 68 + rng.range(-14, 14),
+    h: rng.range(60, 145),
+    phase: rng.range(0, Math.PI * 2),
+  }));
+})();
+
 const STONES = (() => {
-  const rng = createRandom(hashSeed('willow', 'stones'));
-  return Array.from({ length: 7 }, () => ({
-    x: rng.range(210, 720),
-    rx: rng.range(10, 20),
-    ry: rng.range(6, 11),
+  const rng = createRandom(hashSeed('willow-v2', 'stones'));
+  return Array.from({ length: 12 }, (_, i) => ({
+    x: 130 + i * 68 + rng.range(-18, 18),
+    rx: rng.range(13, 28),
+    ry: rng.range(7, 15),
+    hasMoss: i % 2 === 0,
   }));
 })();
 
@@ -366,69 +378,170 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
 }
 
 /**
- * Draws the underwater stems of reeds, eelgrass, stones, lily stems, and sunken rowboat (§3.9 step 9).
+ * Cached heavy static Willow underwater rocks and detailed sunken wooden rowboat (§3.9 step 9).
+ */
+export function paintWillowUnderwaterStatic(ctx, palette) {
+  ctx.save();
+
+  // 12 detailed river boulders with ink silhouettes, top bevels, and moss cushions
+  for (const st of STONES) {
+    const sy = depthToStageY(floorDepthAt(WILLOW_WATER, st.x)) + 2;
+    const baseCol = mulLight('#475E5E', 0.48 + 0.52 * palette.light);
+    const topCol = mulLight('#6F8D86', 0.48 + 0.52 * palette.light);
+    const stoneGrad = ctx.createLinearGradient(st.x, sy - st.ry, st.x, sy + 2);
+    stoneGrad.addColorStop(0, topCol);
+    stoneGrad.addColorStop(0.55, baseCol);
+    stoneGrad.addColorStop(1, mixHex(baseCol, palette.water.floorTop, 0.65));
+
+    ctx.fillStyle = stoneGrad;
+    ctx.beginPath();
+    ctx.ellipse(st.x, sy, st.rx, st.ry, 0, Math.PI * 0.92, Math.PI * 2.08);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = rgba('#182422', 0.55);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    if (st.hasMoss) {
+      ctx.fillStyle = rgba(mulLight('#4F7F42', 0.55 + 0.45 * palette.light), 0.72);
+      ctx.beginPath();
+      ctx.ellipse(st.x - st.rx * 0.18, sy - st.ry * 0.72, st.rx * 0.48, st.ry * 0.25, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Hero Sunken Wooden Rowboat resting visibly in the Sunken Hollow (x ~ 765, tilted -8 deg)
+  const boatX = 768;
+  const boatY = depthToStageY(floorDepthAt(WILLOW_WATER, boatX)) - 14;
+  ctx.save();
+  ctx.translate(boatX, boatY);
+  ctx.rotate((-7 * Math.PI) / 180);
+
+  const plankMain = mixHex('#5D4735', palette.water.deep, 0.32);
+  const plankDark = mixHex('#382B21', palette.water.deep, 0.4);
+  const plankHi = mixHex('#85684D', palette.water.mid, 0.35);
+
+  // Soft sediment shadow under keel
+  ctx.fillStyle = rgba('#14201E', 0.52);
+  ctx.beginPath();
+  ctx.ellipse(0, 22, 86, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Interior cavity behind front gunwale
+  ctx.fillStyle = plankDark;
+  ctx.beginPath();
+  ctx.moveTo(-78, -12);
+  ctx.quadraticCurveTo(0, -24, 82, -10);
+  ctx.quadraticCurveTo(2, 6, -78, -12);
+  ctx.closePath();
+  ctx.fill();
+
+  // 5 internal curved oak ribs + cross bench seat
+  ctx.strokeStyle = rgba(plankHi, 0.55);
+  ctx.lineWidth = 2.2;
+  for (const rx of [-50, -26, 0, 26, 52]) {
+    ctx.beginPath();
+    ctx.moveTo(rx, -17);
+    ctx.quadraticCurveTo(rx - 3, -6, rx, -1);
+    ctx.stroke();
+  }
+  ctx.fillStyle = plankHi;
+  ctx.beginPath();
+  ctx.roundRect(-24, -14, 46, 5, 2);
+  ctx.fill();
+
+  // Outer clinker hull
+  const hullGrad = ctx.createLinearGradient(0, -14, 0, 22);
+  hullGrad.addColorStop(0, plankHi);
+  hullGrad.addColorStop(0.5, plankMain);
+  hullGrad.addColorStop(1, plankDark);
+  ctx.fillStyle = hullGrad;
+  ctx.beginPath();
+  ctx.moveTo(-82, -12);
+  ctx.quadraticCurveTo(-62, 20, -22, 22);
+  ctx.lineTo(48, 20);
+  ctx.quadraticCurveTo(76, 14, 86, -10);
+  ctx.quadraticCurveTo(6, -1, -82, -12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = rgba('#1C1612', 0.72);
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Clinker horizontal plank seams along hull
+  ctx.strokeStyle = rgba('#251C16', 0.52);
+  ctx.lineWidth = 1.1;
+  for (const py of [-4, 4, 12]) {
+    ctx.beginPath();
+    ctx.moveTo(-70 + Math.abs(py), py);
+    ctx.quadraticCurveTo(2, py + 7, 72 - Math.abs(py), py + 2);
+    ctx.stroke();
+  }
+
+  // Gunwale top rim highlight + broken oar leaning across
+  ctx.strokeStyle = rgba(plankHi, 0.85);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-82, -12);
+  ctx.quadraticCurveTo(4, -1, 86, -10);
+  ctx.stroke();
+
+  ctx.strokeStyle = plankHi;
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-42, -24);
+  ctx.lineTo(28, 12);
+  ctx.stroke();
+  ctx.fillStyle = plankDark;
+  ctx.beginPath();
+  ctx.ellipse(-48, -27, 13, 4.2, 0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba('#1C1612', 0.6);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Moss patches on bow and transom
+  ctx.fillStyle = rgba('#49793D', 0.72);
+  ctx.beginPath();
+  ctx.ellipse(-44, -6, 16, 4.5, 0.15, 0, Math.PI * 2);
+  ctx.ellipse(38, 11, 20, 5, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+  ctx.restore();
+}
+
+/**
+ * Draws swaying deep background pondweed, mid-ground eelgrass, ambient night glow, reed stems, and lily stems (§3.9 step 9).
  */
 export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
   ctx.save();
 
-  // Round stones with faded underwater bases
-  for (const st of STONES) {
-    const sy = depthToStageY(floorDepthAt(WILLOW_WATER, st.x));
-    const baseCol = mulLight('#3A4F52', 0.45 + 0.55 * palette.light);
-    const stoneGrad = ctx.createLinearGradient(st.x, sy - st.ry, st.x, sy + 2);
-    stoneGrad.addColorStop(0, baseCol);
-    stoneGrad.addColorStop(1, rgba(palette.water.floorTop, 0.4));
-    ctx.fillStyle = stoneGrad;
+  // Deep hazy background pondweed stalks for mid-water parallax
+  const hazyWeed = mixHex('#2F4F4A', palette.water.mid, 0.45);
+  ctx.strokeStyle = rgba(hazyWeed, 0.45);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 3;
+  for (const pw of BG_PONDWEED) {
+    const fy = depthToStageY(floorDepthAt(WILLOW_WATER, pw.x));
+    const sw = Math.sin(0.6 * animTime + pw.phase) * 6 * sway;
     ctx.beginPath();
-    ctx.ellipse(st.x, sy, st.rx, st.ry, 0, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = rgba('#5C7A78', 0.55);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(st.x, sy, st.rx * 0.82, st.ry * 0.72, 0, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.moveTo(pw.x, fy + 2);
+    ctx.quadraticCurveTo(pw.x + sw * 0.5, fy - pw.h * 0.5, pw.x + sw, fy - pw.h);
     ctx.stroke();
   }
 
-  // Sunken rowboat in Sunken Hollow (x 760..890, tilted 8 deg)
-  const boatX = 825;
-  const boatY = depthToStageY(floorDepthAt(WILLOW_WATER, boatX)) - 8;
-  ctx.save();
-  ctx.translate(boatX, boatY);
-  ctx.rotate((8 * Math.PI) / 180);
-  const hullCol = mixHex('#2A3B36', palette.water.deep, 0.45);
-  ctx.fillStyle = hullCol;
-  ctx.beginPath();
-  ctx.moveTo(-64, -10);
-  ctx.quadraticCurveTo(-50, 14, -20, 16);
-  ctx.lineTo(36, 15);
-  ctx.quadraticCurveTo(58, 12, 65, -8);
-  ctx.lineTo(-64, -10);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = rgba('#3F6B3A', 0.7);
-  ctx.lineWidth = 2;
-  for (const rx of [-36, -12, 12, 36]) {
-    ctx.beginPath();
-    ctx.moveTo(rx, -9);
-    ctx.lineTo(rx - 2, 13);
-    ctx.stroke();
-  }
-  ctx.fillStyle = rgba('#3F6B3A', 0.65);
-  ctx.beginPath();
-  ctx.ellipse(-28, -8, 14, 4, 0.1, 0, Math.PI * 2);
-  ctx.ellipse(22, 8, 18, 4, -0.1, 0, Math.PI * 2);
-  ctx.fill();
+  // Night bioluminescent specks near the sunken rowboat (x ~ 768)
   if (palette.isNight) {
+    const boatY = depthToStageY(floorDepthAt(WILLOW_WATER, 768)) - 14;
     ctx.fillStyle = rgba('#7FF6FF', 0.65 + 0.35 * Math.sin(animTime * 2));
-    for (const [dx, dy] of [[-42, -2], [-22, 6], [-4, 2], [18, 7], [38, -1], [50, 4]]) {
+    for (const [dx, dy] of [[-52, -4], [-24, 8], [-2, 3], [22, 10], [44, -2], [60, 6]]) {
       ctx.beginPath();
-      ctx.arc(dx, dy, 1.5, 0, Math.PI * 2);
+      ctx.arc(768 + dx, boatY + dy, 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  ctx.restore();
 
   // Underwater reed stems (60% alpha)
   ctx.lineWidth = 1.8;
@@ -442,7 +555,7 @@ export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
   }
 
   // Lily pad stems down to floor
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.2;
   ctx.strokeStyle = rgba('#5E8F4A', 0.7);
   for (const pad of LILY_PADS) {
     const fy = depthToStageY(floorDepthAt(WILLOW_WATER, pad.x));
@@ -452,20 +565,23 @@ export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
     ctx.stroke();
   }
 
-  // 8 eelgrass clumps
+  // 12 lush eelgrass clumps with inked silhouettes and soft leaf highlights
+  const grassBase = mulLight('#3B6D38', 0.48 + 0.52 * palette.light);
+  const grassTip = mulLight('#76B55A', 0.48 + 0.52 * palette.light);
   for (const clump of EELGRASS) {
     const fy = depthToStageY(floorDepthAt(WILLOW_WATER, clump.x));
     for (const blade of clump.list) {
       const bx = clump.x + blade.dx;
       const tipSw = Math.sin(0.8 * animTime + blade.phase) * 7 * sway;
-      const grad = ctx.createLinearGradient(bx, fy, bx + tipSw, fy - blade.h);
-      grad.addColorStop(0, mulLight('#4F8F4A', 0.45 + 0.55 * palette.light));
-      grad.addColorStop(1, mulLight('#7DBA5E', 0.45 + 0.55 * palette.light));
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = rgba('#1D321C', 0.45);
+      ctx.lineWidth = blade.w + 1.2;
       ctx.beginPath();
       ctx.moveTo(bx, fy + 2);
       ctx.quadraticCurveTo(bx + tipSw * 0.4, fy - blade.h * 0.5, bx + tipSw, fy - blade.h);
+      ctx.stroke();
+
+      ctx.strokeStyle = blade.h > 80 ? grassTip : grassBase;
+      ctx.lineWidth = blade.w * 0.82;
       ctx.stroke();
     }
   }

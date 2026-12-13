@@ -1,18 +1,45 @@
 // Paints the underwater body, blocker-aware light shafts, caustics, lakebed, motes, and depth haze (§3.8).
 
 import { createRandom, hashSeed } from '../core/seeded-random.js';
-import { lightenHex, rgba } from '../core/color-kit.js';
+import { lightenHex, mixHex, rgba, shadeHex } from '../core/color-kit.js';
 import { STAGE_WIDTH, STAGE_HEIGHT, WY, depthToStageY } from '../data/waters.js';
 
+const CUTAWAY_STONES = (() => {
+  const rng = createRandom(hashSeed('underwater-v2', 'cutaway-stones'));
+  const list = [];
+  for (let i = 0; i < 115; i++) {
+    list.push({
+      x: rng.range(10, STAGE_WIDTH - 20),
+      depthFrac: Math.pow(rng.range(0.05, 0.96), 0.72),
+      rx: rng.range(4, 16),
+      ry: rng.range(2.5, 9.5),
+      rot: rng.range(-0.35, 0.35),
+      tone: rng.range(-0.18, 0.22),
+      inked: i % 2 === 0,
+    });
+  }
+  return list;
+})();
+
 const CAUSTICS = (() => {
-  const rng = createRandom(hashSeed('underwater', 'caustics'));
-  return Array.from({ length: 28 }, (_, i) => ({
+  const rng = createRandom(hashSeed('underwater-v2', 'caustics'));
+  return Array.from({ length: 34 }, (_, i) => ({
     i,
     x: rng.range(10, STAGE_WIDTH - 40),
-    y: rng.range(WY + 6, WY + 70),
-    len: rng.range(30, 80),
-    alpha: rng.range(0.05, 0.08),
-    amp: rng.range(2.5, 5.5),
+    y: rng.range(WY + 6, WY + 84),
+    len: rng.range(34, 92),
+    alpha: rng.range(0.08, 0.14),
+    amp: rng.range(2.5, 6.0),
+  }));
+})();
+
+const FLOOR_CAUSTICS = (() => {
+  const rng = createRandom(hashSeed('underwater-v2', 'floor-caustics'));
+  return Array.from({ length: 16 }, (_, i) => ({
+    i,
+    x: rng.range(170, 620),
+    w: rng.range(22, 54),
+    phase: rng.range(0, Math.PI * 2),
   }));
 })();
 
@@ -22,34 +49,45 @@ const MOTES = (() => {
     i,
     x: rng.range(10, STAGE_WIDTH - 10),
     y: rng.range(WY + 12, STAGE_HEIGHT - 24),
-    r: rng.range(0.6, 1.6),
+    r: rng.range(0.7, 1.8),
     vx: rng.range(2, 6),
     alpha: rng.range(0.15, 0.35),
     phase: rng.range(0, Math.PI * 2),
   }));
 })();
 
+const BG_MINNOWS = (() => {
+  const rng = createRandom(hashSeed('underwater-v2', 'bg-minnows'));
+  return Array.from({ length: 8 }, (_, i) => ({
+    i,
+    x: rng.range(260, 880),
+    y: rng.range(WY + 75, STAGE_HEIGHT - 95),
+    len: rng.range(14, 22),
+    speed: rng.range(7, 15) * (i % 2 === 0 ? 1 : -1),
+    phase: rng.range(0, Math.PI * 2),
+  }));
+})();
+
 const WILLOW_SHAFTS = (() => {
-  // Shafts positioned at light gaps beside pilings/reeds/willows
-  const xs = [145, 290, 420, 540, 680, 825];
-  const rng = createRandom(hashSeed('underwater', 'shafts'));
+  const xs = [165, 295, 425, 555, 685, 825];
+  const rng = createRandom(hashSeed('underwater-v2', 'shafts'));
   return xs.map((x, i) => ({
     i,
     x,
-    topW: rng.range(24, 60),
-    botW: rng.range(70, 150),
-    len: rng.range(260, 380),
+    topW: rng.range(32, 68),
+    botW: rng.range(88, 178),
+    len: rng.range(290, 410),
   }));
 })();
 
 function getPebbles(water) {
-  const rng = createRandom(hashSeed(water.id, 'pebbles'));
+  const rng = createRandom(hashSeed(water.id, 'pebbles-v2'));
   const list = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 65; i++) {
     const x = rng.range(16, STAGE_WIDTH - 16);
-    const rx = rng.range(1.5, 4.5);
+    const rx = rng.range(2.2, 6.2);
     const ry = rx * rng.range(0.45, 0.65);
-    const shade = rng.range(-0.15, 0.15);
+    const shade = rng.range(-0.18, 0.22);
     list.push({ x, rx, ry, shade });
   }
   return list;
@@ -75,15 +113,15 @@ export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
   const lightX = palette.celestial.lightX;
   const isDuskOrDawn = (palette.minute >= 300 && palette.minute < 450) || (palette.minute >= 1040 && palette.minute < 1200);
   const baseAlpha = water.id === 'frostlight'
-    ? 0.14
+    ? 0.16
     : palette.isNight
-      ? 0.04
+      ? 0.05
       : isDuskOrDawn
-        ? 0.09
-        : 0.12;
+        ? 0.15
+        : 0.17;
 
   const shafts = water.id === 'frostlight'
-    ? water.holes.map((h, i) => ({ i, x: h.x, topW: 34, botW: 118, len: 220 }))
+    ? water.holes.map((h, i) => ({ i, x: h.x, topW: 36, botW: 126, len: 240 }))
     : WILLOW_SHAFTS;
 
   ctx.save();
@@ -92,8 +130,8 @@ export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
 
   for (const s of shafts) {
     const xOff = water.id === 'frostlight' ? 0 : 10 * Math.sin(0.25 * animTime + s.i);
-    const aMod = 0.7 + 0.3 * Math.sin(0.4 * animTime + 1.7 * s.i);
-    const alpha = Math.min(0.18, baseAlpha * aMod);
+    const aMod = 0.72 + 0.28 * Math.sin(0.4 * animTime + 1.7 * s.i);
+    const alpha = Math.min(0.22, baseAlpha * aMod);
     const sx = s.x + xOff;
     const shift = (sx - lightX) * 0.15 * (s.len / 100);
     const bx = sx + shift;
@@ -116,12 +154,14 @@ export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
 }
 
 /**
- * Draws gentle underwater caustic shimmer near the surface (§3.8 step 3).
+ * Draws gentle underwater caustic shimmer near the surface and dappled shelf light (§3.8 step 3).
  */
-export function drawCaustics(ctx, palette, waterId, animTime) {
+export function drawCaustics(ctx, palette, water, animTime) {
+  const waterId = typeof water === 'string' ? water : water.id;
   if (waterId === 'frostlight' || palette.isNight) return;
   ctx.save();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.2;
+  ctx.lineCap = 'round';
   for (const c of CAUSTICS) {
     const x = ((c.x + animTime * 4) % (STAGE_WIDTH + 80)) - 40;
     const midY = c.y + Math.sin(animTime * 1.4 + c.i) * c.amp;
@@ -131,11 +171,33 @@ export function drawCaustics(ctx, palette, waterId, animTime) {
     ctx.quadraticCurveTo(x + c.len * 0.5, midY, x + c.len, c.y);
     ctx.stroke();
   }
+
+  // Sunlit caustic ribbons dancing softly along the upper sandy shelf
+  if (typeof water !== 'string') {
+    for (const fc of FLOOR_CAUSTICS) {
+      const shimmer = 0.08 + 0.08 * Math.sin(animTime * 1.8 + fc.phase);
+      const sx = fc.x + Math.sin(animTime * 0.7 + fc.phase) * 8;
+      const pts = water.floor;
+      let d = pts[0][1];
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (sx >= pts[i][0] && sx <= pts[i + 1][0]) {
+          const t = (sx - pts[i][0]) / Math.max(1, pts[i + 1][0] - pts[i][0]);
+          d = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t;
+          break;
+        }
+      }
+      const sy = depthToStageY(d) + 3;
+      ctx.fillStyle = rgba(palette.water.ray, shimmer);
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, fc.w * 0.5, 4, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
 /**
- * Draws the smoothed lakebed polygon and 40 seeded pebbles (§3.8 step 4).
+ * Draws the rich textured cutaway bank, sandy shelf, geological strata, submerged roots, and river cobbles (§3.8).
  */
 export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   const pts = water.floor.map(([x, d]) => ({ x, y: depthToStageY(d) }));
@@ -152,33 +214,20 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   ctx.lineTo(0, STAGE_HEIGHT);
   ctx.closePath();
 
+  const sandyTop = mixHex(palette.water.floorTop, '#7D7B52', water.id === 'willow' ? 0.35 : 0.1);
   const floorGrad = ctx.createLinearGradient(0, WY + 34, 0, STAGE_HEIGHT);
-  floorGrad.addColorStop(0, palette.water.floorTop);
+  floorGrad.addColorStop(0, sandyTop);
+  floorGrad.addColorStop(0.28, palette.water.floorTop);
   floorGrad.addColorStop(1, palette.water.floorBottom);
   ctx.fillStyle = floorGrad;
   ctx.fill();
 
-  // Subtle seeded sediment contours inside the lakebed silhouette
+  // Geological strata, cobble texture & roots clipped strictly inside the lakebed cross-section
   ctx.save();
   ctx.clip();
-  for (let band = 0; band < 3; band++) {
-    const dy = 24 + band * 38;
-    ctx.fillStyle = rgba(palette.water.floorBottom, 0.22 + band * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(0, pts[0].y + dy);
-    for (let i = 0; i < pts.length - 1; i++) {
-      const mx = (pts[i].x + pts[i + 1].x) * 0.5;
-      const my = (pts[i].y + pts[i + 1].y) * 0.5 + dy;
-      ctx.quadraticCurveTo(pts[i].x, pts[i].y + dy, mx, my);
-    }
-    ctx.lineTo(STAGE_WIDTH, STAGE_HEIGHT);
-    ctx.lineTo(0, STAGE_HEIGHT);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.restore();
 
-  // Top edge highlight along the floor contour
+  // Warm sandy top rim shelf (18px thick along the slope)
+  ctx.fillStyle = rgba(lightenHex(sandyTop, 0.22), 0.55);
   ctx.beginPath();
   ctx.moveTo(0, pts[0].y);
   for (let i = 0; i < pts.length - 1; i++) {
@@ -187,36 +236,158 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
     ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
   }
   ctx.lineTo(STAGE_WIDTH, pts[pts.length - 1].y);
-  ctx.strokeStyle = rgba(lightenHex(palette.water.floorTop, 0.15), 0.6);
-  ctx.lineWidth = 3;
+  ctx.lineTo(STAGE_WIDTH, pts[pts.length - 1].y + 22);
+  for (let i = pts.length - 1; i > 0; i--) {
+    const mx = (pts[i].x + pts[i - 1].x) * 0.5;
+    const my = (pts[i].y + pts[i - 1].y) * 0.5 + 18;
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y + 18, mx, my);
+  }
+  ctx.lineTo(0, pts[0].y + 18);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4 layered earth/clay cutaway strata bands so the lower slope has rich texture instead of a flat void
+  const strataColors = [
+    mixHex(palette.water.floorTop, '#4A5C4E', 0.45),
+    mixHex(palette.water.floorTop, '#354540', 0.6),
+    mixHex(palette.water.floorBottom, '#24312E', 0.5),
+    shadeHex(palette.water.floorBottom, 0.25),
+  ];
+  for (let band = 0; band < strataColors.length; band++) {
+    const dy = 24 + band * 48;
+    ctx.fillStyle = rgba(strataColors[band], 0.42 + band * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(0, pts[0].y + dy);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const waveY = Math.sin(i * 1.3 + band) * 5;
+      const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+      const my = (pts[i].y + pts[i + 1].y) * 0.5 + dy + waveY;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y + dy + waveY, mx, my);
+    }
+    ctx.lineTo(STAGE_WIDTH, STAGE_HEIGHT);
+    ctx.lineTo(0, STAGE_HEIGHT);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Embedded river cobbles & pebbles packed cleanly across the soil cutaway
+  for (const cs of CUTAWAY_STONES) {
+    const surfaceY = depthToStageY(floorDepthAtFn(water, cs.x));
+    const maxDrop = Math.max(12, STAGE_HEIGHT - surfaceY - 6);
+    const cy = surfaceY + 8 + cs.depthFrac * maxDrop;
+    const baseStone = cs.tone >= 0
+      ? lightenHex(palette.water.floorTop, cs.tone * 0.9)
+      : mixHex(palette.water.floorTop, palette.water.floorBottom, 0.55 - cs.tone);
+
+    ctx.save();
+    ctx.translate(cs.x, cy);
+    ctx.rotate(cs.rot);
+    ctx.fillStyle = rgba(baseStone, 0.62);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, cs.rx, cs.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (cs.inked) {
+      ctx.strokeStyle = rgba('#18211E', 0.45);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.strokeStyle = rgba(lightenHex(baseStone, 0.35), 0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, cs.rx * 0.72, cs.ry * 0.65, 0, Math.PI * 1.1, Math.PI * 1.88);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Submerged gnarled roots embedded under the dock bank at Willow
+  if (water.id === 'willow') {
+    const rootCol = mixHex('#3D2E22', palette.water.floorBottom, 0.35);
+    ctx.strokeStyle = rgba(rootCol, 0.78);
+    ctx.lineCap = 'round';
+    for (const [x0, y0, cx, cy, x1, y1, w] of [
+      [18, 326, 66, 365, 130, 412, 7],
+      [44, 340, 108, 378, 175, 396, 5],
+      [96, 365, 152, 418, 224, 448, 4.5],
+      [148, 386, 198, 434, 265, 488, 3.5],
+    ]) {
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Storybook dark ink + pale sandy bevel along the lakebed contour
+  ctx.beginPath();
+  ctx.moveTo(0, pts[0].y);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+    const my = (pts[i].y + pts[i + 1].y) * 0.5;
+    ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  ctx.lineTo(STAGE_WIDTH, pts[pts.length - 1].y);
+  ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.25), 0.75);
+  ctx.lineWidth = 2.6;
   ctx.stroke();
 
-  // 40 seeded pebbles
+  ctx.strokeStyle = rgba('#1D2824', 0.6);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // 65 seeded pebbles scattered along the open floor contour
   const pebbles = getPebbles(water);
   for (const p of pebbles) {
     const py = depthToStageY(floorDepthAtFn(water, p.x)) + 1.5;
     const col = p.shade >= 0
-      ? lightenHex(palette.water.floorTop, p.shade)
+      ? lightenHex(sandyTop, p.shade)
       : palette.water.floorBottom;
     ctx.fillStyle = col;
     ctx.beginPath();
     ctx.ellipse(p.x, py, p.rx, p.ry, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = rgba(lightenHex(palette.water.floorTop, 0.28), 0.65);
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba('#1D2824', 0.45);
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.35), 0.65);
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(p.x, py, p.rx * 0.75, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.arc(p.x, py, p.rx * 0.72, Math.PI * 1.1, Math.PI * 1.9);
     ctx.stroke();
   }
   ctx.restore();
 }
 
 /**
- * Draws drifting underwater motes and bubbles (§3.8 steps 7 & 10).
+ * Draws drifting underwater motes, tiny background minnow silhouettes, and bubbles (§3.8 steps 7 & 10).
  */
 export function drawMotesAndBubbles(ctx, palette, animTime, bubbles = []) {
   ctx.save();
+
+  // Distant subtle background minnow silhouettes cruising in the mid-deep water
+  ctx.fillStyle = rgba(mixHex(palette.water.deep, palette.water.ray, 0.16), 0.35);
+  for (const f of BG_MINNOWS) {
+    const x = ((f.x + animTime * f.speed) % (STAGE_WIDTH - 120) + (STAGE_WIDTH - 120)) % (STAGE_WIDTH - 120) + 60;
+    const y = f.y + Math.sin(animTime * 1.1 + f.phase) * 5;
+    const dir = f.speed >= 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, f.len * 0.45, f.len * 0.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-f.len * 0.4, 0);
+    ctx.lineTo(-f.len * 0.68, -f.len * 0.18);
+    ctx.lineTo(-f.len * 0.64, f.len * 0.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   ctx.fillStyle = palette.water.ray;
   for (let band = 0; band < 2; band++) {
     ctx.globalAlpha = band === 0 ? 0.24 : 0.12;
@@ -231,6 +402,19 @@ export function drawMotesAndBubbles(ctx, palette, animTime, bubbles = []) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  for (let i = 0; i < 6; i++) {
+    const phase = (animTime * 0.38 + i * 0.17) % 1;
+    const bx = (i < 3 ? 395 + i * 26 : 755 + (i - 3) * 24) + Math.sin(animTime * 3 + i) * 3;
+    const by = (i < 3 ? 430 : 540) - phase * (i < 3 ? 130 : 220);
+    if (by > WY + 8) {
+      ctx.strokeStyle = rgba('#E8F6FF', 0.45 * (1 - phase * 0.5));
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(bx, by, 1.8 + (i % 3) * 0.7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
 
   for (const b of bubbles) {
     ctx.strokeStyle = rgba('#E8F6FF', 0.6);
