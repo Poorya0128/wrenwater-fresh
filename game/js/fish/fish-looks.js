@@ -41,10 +41,11 @@ export const FISH_LOOKS = {
     patterns: [{ type: 'darkBand', color: '#2A3A1E', alpha: 0.72 }],
   },
   'copper-carp': {
-    back: '#6A4A22', side: '#C98A3A', belly: '#F2D9A0', fin: '#A0602A', iris: '#F2C14E',
+    px: 136, aspect: 0.37,
+    back: '#5C3C18', side: '#CC8432', belly: '#F7DF9E', fin: '#B85C22', iris: '#F5C442',
     patterns: [
-      { type: 'scales', rows: 6, cols: 12, color: '#7A4E1E', highlight: '#F6C77A', alpha: 0.45 },
-      { type: 'sheen', from: '#FFD08A', to: '#F6C77A', alpha: 0.15 },
+      { type: 'scales', rows: 7, cols: 13, color: '#6E4114', highlight: '#FFD88A', alpha: 0.52 },
+      { type: 'sheen', from: '#FFE09E', to: '#F6C77A', alpha: 0.18 },
     ],
   },
   'whiskered-mudcat': {

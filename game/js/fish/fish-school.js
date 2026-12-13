@@ -26,13 +26,39 @@ export function createFishSchool(waterId, minute, aurora, random) {
     const species = activePool[i % activePool.length];
     const zoneId = random.pick(species.zones);
     const zone = water.zones.find((z) => z.id === zoneId) || water.zones[0];
-    const xMin = water.id === 'frostlight' ? Math.max(200, zone.xMin - 90) : zone.xMin;
-    const xMax = water.id === 'frostlight' ? Math.min(920, zone.xMax + 90) : zone.xMax;
-    const x = random.range(xMin, xMax);
-    const f = floorDepthAt(water, x);
-    const dMin = species.depth === 'bottom' ? Math.max(0.4, f - 0.6) : Math.min(species.depth[0], f - 0.3);
-    const dMax = species.depth === 'bottom' ? Math.max(0.5, f - 0.1) : Math.min(species.depth[1], f - 0.2);
-    const depthM = random.range(Math.min(dMin, dMax), Math.max(dMin, dMax));
+    const xMin = water.id === 'frostlight'
+      ? Math.max(200, zone.xMin - 90)
+      : Math.max(150, Math.min(zone.xMin, 760));
+    const xMax = water.id === 'frostlight'
+      ? Math.min(920, zone.xMax + 90)
+      : Math.max(xMin + 120, Math.min(910, zone.xMax + (zone.id === 'lily' ? 80 : 40)));
+
+    let x = random.range(xMin, xMax);
+    let f = floorDepthAt(water, x);
+    let dMin = species.depth === 'bottom' ? Math.max(0.55, f - 1.1) : Math.min(species.depth[0], f - 0.35);
+    let dMax = species.depth === 'bottom' ? Math.max(0.75, f - 0.25) : Math.min(species.depth[1], f - 0.28);
+    let depthM = random.range(Math.min(dMin, dMax), Math.max(dMin, dMax));
+
+    // Avoid crowding or stacking ambient fish in a diagonal line along shallow slopes
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candX = attempt === 0 ? x : random.range(xMin, xMax);
+      const candF = floorDepthAt(water, candX);
+      const minD = Math.max(0.42, Math.min(candF - 0.35, species.depth === 'bottom' ? candF - 1.25 : species.depth[0]));
+      const maxD = Math.max(minD + 0.18, Math.min(candF - 0.24, species.depth === 'bottom' ? candF - 0.25 : species.depth[1]));
+      const candD = random.range(minD, maxD);
+      const candY = depthToStageY(candD);
+      const inHeroSlot = water.id === 'willow' && candX > 365 && candX < 545 && candY > 380;
+      const tooClose = inHeroSlot || school.some((other) => Math.abs(other.x - candX) < 82 && Math.abs(other.y - candY) < 46);
+      if (!tooClose || attempt === 7) {
+        x = candX;
+        f = candF;
+        dMin = minD;
+        dMax = maxD;
+        depthM = candD;
+        if (!tooClose) break;
+      }
+    }
+
     const dir = random.next() < 0.5 ? 1 : -1;
 
     school.push({

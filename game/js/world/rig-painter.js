@@ -7,6 +7,8 @@ import { WY, STAGE_WIDTH, floorDepthAt, depthToStageY, distanceToStageX, waterBy
 import { itemById } from '../data/tackle-catalog.js';
 import { speciesById } from '../data/species-roster.js';
 import { rodGeometry, lineCurve, tensionColor } from '../fishing/line-rig.js';
+import { archetypeById } from '../fish/fish-archetypes.js';
+import { lookById } from '../fish/fish-looks.js';
 import { drawnFishLength, fishBoundingBox, drawFish } from '../fish/fish-painter.js';
 
 /**
@@ -301,8 +303,12 @@ export function drawFloat(ctx, floatId, x, y, tiltDeg, palette, takeFlash = fals
 /**
  * Helper to draw a fish wholly inside underwater stage limits (§3.15).
  */
-function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bendAmp, palette, animTime, waterId, rollBright, shakeHeadDeg, aurora, alpha = 1.0 }) {
+function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bendAmp, palette, animTime, waterId, rollBright, shakeHeadDeg, aurora, alpha = 1.0, pitchRad = 0 }) {
   const L = drawnFishLength(species, weightLb);
+  const arch = archetypeById(species.archetype);
+  const look = lookById(species.id);
+  const aspect = look?.aspect ?? arch.aspect;
+  const H = L * aspect;
   const bb = fishBoundingBox(species, L);
   const minY = (waterId === 'frostlight' ? 296 : WY + 6) - bb.top;
   const maxX = STAGE_WIDTH - 8 - bb.right;
@@ -310,12 +316,13 @@ function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bend
   const cx = clamp(x, minX, maxX);
   const water = waterById(waterId);
   const floorPx = depthToStageY(floorDepthAt(water, cx));
-  const maxY = Math.max(minY + 4, floorPx - 2 - bb.bottom);
+  const maxY = Math.max(minY + 4, floorPx - 4 - bb.bottom);
   const cy = clamp(y, minY, maxY);
 
   ctx.save();
   if (alpha < 1) ctx.globalAlpha = alpha;
   ctx.translate(cx, cy);
+  if (pitchRad !== 0) ctx.rotate(pitchRad);
   drawFish(ctx, {
     species,
     L,
@@ -329,7 +336,18 @@ function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bend
     aurora,
   });
   ctx.restore();
-  return { x: cx, y: cy };
+
+  const lx = dir * (0.49 * L);
+  const ly = (arch.snoutY || 0) * H;
+  const cosP = Math.cos(pitchRad);
+  const sinP = Math.sin(pitchRad);
+  return {
+    x: cx,
+    y: cy,
+    L,
+    mouthX: cx + lx * cosP - ly * sinP,
+    mouthY: cy + lx * sinP + ly * cosP,
+  };
 }
 
 /**
@@ -355,19 +373,47 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
       const fPos = view.fightFishPos;
       const surfaceX = f.ice ? f.ice.holeX : clamp(lerp(150, fPos.x, 0.35), 140, STAGE_WIDTH - 40);
 
-      // Underwater line (stretched taut toward fish mouth)
-      const col = tensionColor(f.T, lineHex);
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = f.T > 0.85 ? 2.1 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(surfaceX, baseDrawY);
-      ctx.lineTo(fPos.x, fPos.y);
-      ctx.stroke();
-      ctx.restore();
-
       const spd = f.mood === 'run' ? 9 : f.mood === 'shake' ? 6 : 3.5;
       const shakeDeg = f.mood === 'shake' ? Math.sin(animTime * 28) * 14 : 0;
+      const pitchRad = f.mood === 'roll'
+        ? (fPos.facing > 0 ? -0.04 : 0.04)
+        : (fPos.facing > 0 ? 0.16 : -0.18);
+
+      // Compute final clamped center & mouth point first so line renders cleanly behind fish body when facing away
+      const L = drawnFishLength(sp, f.weightLb);
+      const arch = archetypeById(sp.archetype);
+      const look = lookById(sp.id);
+      const H = L * (look?.aspect ?? arch.aspect);
+      const bb = fishBoundingBox(sp, L);
+      const minY = (view.waterId === 'frostlight' ? 296 : WY + 6) - bb.top;
+      const minX = 8 - bb.left;
+      const maxX = STAGE_WIDTH - 8 - bb.right;
+      const cx = clamp(fPos.x, minX, maxX);
+      const floorPx = depthToStageY(floorDepthAt(waterById(view.waterId), cx));
+      const maxY = Math.max(minY + 4, floorPx - 4 - bb.bottom);
+      const cy = clamp(fPos.y, minY, maxY);
+      const lx = fPos.facing * (0.49 * L);
+      const ly = (arch.snoutY || 0) * H;
+      const cosP = Math.cos(pitchRad);
+      const sinP = Math.sin(pitchRad);
+      const mouthX = cx + lx * cosP - ly * sinP;
+      const mouthY = cy + lx * sinP + ly * cosP;
+
+      const drawUnderwaterLine = () => {
+        const col = tensionColor(f.T, lineHex);
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = f.T > 0.85 ? 2.1 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(surfaceX, baseDrawY);
+        ctx.lineTo(mouthX, mouthY);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      const lineBehind = fPos.facing > 0 && surfaceX < mouthX;
+      if (lineBehind) drawUnderwaterLine();
+
       const drawnAt = drawFishClampedInWater(ctx, {
         species: sp,
         weightLb: f.weightLb,
@@ -382,18 +428,44 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
         rollBright: f.mood === 'roll',
         shakeHeadDeg: shakeDeg,
         aurora: auroraOn,
+        pitchRad,
       });
 
-      // Stream of bubbles during a run
+      if (!lineBehind) drawUnderwaterLine();
+
+      // Tiny brass J-hook and lure bead right at the fish mouth on top
+      ctx.save();
+      const hookDir = surfaceX < drawnAt.mouthX ? -1 : 1;
+      ctx.strokeStyle = '#E8C56E';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(drawnAt.mouthX + hookDir * 2.5, drawnAt.mouthY + 1.5, 2.5, 0, Math.PI * 1.4);
+      ctx.stroke();
+      if (lure?.id === 'corn') {
+        ctx.fillStyle = '#F7CA44';
+        ctx.strokeStyle = '#9C6D14';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(drawnAt.mouthX + hookDir * 5.5, drawnAt.mouthY - 2, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Stream of sparkling fight bubbles rising from fish mouth/gills
       if (f.mood === 'run' && !reduceMotion) {
         ctx.save();
-        ctx.fillStyle = 'rgba(225, 244, 255, 0.45)';
-        for (let b = 0; b < 5; b++) {
-          const bx = drawnAt.x - fPos.facing * (14 + b * 12 + ((animTime * 24) % 10));
-          const by = drawnAt.y - b * 4 - ((animTime * 18 + b * 7) % 12);
+        for (let b = 0; b < 6; b++) {
+          const bx = drawnAt.mouthX - fPos.facing * (8 + b * 14 + ((animTime * 22) % 10));
+          const by = drawnAt.mouthY - 6 - b * 9 - ((animTime * 20 + b * 6) % 14);
+          const br = 1.4 + (b % 3) * 0.7;
+          ctx.fillStyle = 'rgba(232, 248, 255, 0.35)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 0.7;
           ctx.beginPath();
-          ctx.arc(bx, by, 1.5 + (b % 2) * 0.8, 0, Math.PI * 2);
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -620,20 +692,45 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
   }
 
   function drawParticlesAndMarks(ctx) {
-    if (view.state === 'fighting' && view.fight && view.fightFishPos && !reduceMotion) {
+    if (view.state === 'fighting' && view.fight && view.fightFishPos) {
       const f = view.fight;
       if (!f.ice && !f.leap) {
         const sx = clamp(lerp(150, view.fightFishPos.x, 0.35), 140, STAGE_WIDTH - 40);
         ctx.save();
-        ctx.strokeStyle = 'rgba(244, 248, 252, 0.55)';
-        ctx.lineWidth = 1.2;
-        for (let i = 0; i < 4; i++) {
-          const ang = -Math.PI * 0.75 + i * 0.4;
-          const dist = 6 + ((animTime * 22 + i * 5) % 10);
+        // Concentric surface ripples around line entry point
+        for (let r = 0; r < 2; r++) {
+          const rad = 11 + r * 9 + ((animTime * 18) % 8);
+          ctx.strokeStyle = `rgba(248, 252, 255, ${(0.52 - r * 0.22).toFixed(2)})`;
+          ctx.lineWidth = r === 0 ? 1.5 : 1.0;
           ctx.beginPath();
-          ctx.moveTo(sx, WY);
-          ctx.lineTo(sx + Math.cos(ang) * dist, WY + Math.sin(ang) * dist);
+          ctx.ellipse(sx, WY + 1, rad, rad * 0.26, 0, 0, Math.PI * 2);
           ctx.stroke();
+        }
+        // Soft white foam collar + arcing splash streaks & droplets
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.beginPath();
+        ctx.ellipse(sx, WY, 7, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!reduceMotion) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 6; i++) {
+            const ang = -Math.PI * 0.85 + i * 0.28;
+            const dist = 7 + ((animTime * 26 + i * 4.5) % 14);
+            const px = sx + Math.cos(ang) * dist;
+            const py = WY + Math.sin(ang) * dist * 0.9;
+            ctx.beginPath();
+            ctx.moveTo(sx + Math.cos(ang) * 3, WY + Math.sin(ang) * 2);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(248, 252, 255, 0.85)';
+            ctx.beginPath();
+            ctx.arc(px + Math.cos(ang) * 3, py + Math.sin(ang) * 2.5, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         ctx.restore();
       }
