@@ -25,6 +25,191 @@ const MOTES = (() => {
 /**
  * Paints the shop interior background, round live window, shelves, Ottilie, counter, and vignette (§3.17).
  */
+function drawFishJar(ctx, { x, bottomY, w, h, waterCol, fish }) {
+  const topY = bottomY - h;
+  const bodyTop = topY + 7;
+  const bodyH = h - 7;
+  const waterTop = bodyTop + bodyH * 0.22;
+
+  ctx.save();
+  // 1. Contact shadow on shelf plank
+  ctx.fillStyle = 'rgba(18, 9, 4, 0.38)';
+  ctx.beginPath();
+  ctx.ellipse(x, bottomY + 0.5, w * 0.52, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Cork stopper & glass neck rim
+  ctx.fillStyle = '#BA894C';
+  ctx.strokeStyle = '#5E3D1C';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.26, topY + 4);
+  ctx.lineTo(x - w * 0.22, topY - 1);
+  ctx.lineTo(x + w * 0.22, topY - 1);
+  ctx.lineTo(x + w * 0.26, topY + 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(218, 240, 252, 0.42)';
+  ctx.strokeStyle = 'rgba(240, 250, 255, 0.72)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(x - w * 0.34, topY + 3.5, w * 0.68, 4.0, 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 3. Glass bottle silhouette & interior clip
+  const traceJar = () => {
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, bodyTop, w, bodyH, 5.5);
+  };
+  traceJar();
+  ctx.fillStyle = 'rgba(205, 232, 245, 0.24)';
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+
+  // 4. Water fill & curved glistening water meniscus
+  const wg = ctx.createLinearGradient(0, waterTop, 0, bottomY);
+  wg.addColorStop(0, rgba(waterCol, 0.42));
+  wg.addColorStop(1, rgba(waterCol, 0.68));
+  ctx.fillStyle = wg;
+  ctx.fillRect(x - w * 0.5, waterTop, w, bottomY - waterTop);
+
+  ctx.fillStyle = 'rgba(235, 250, 255, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x, waterTop, w * 0.48, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny pebble & waterweed sprig at bottom of jar
+  ctx.fillStyle = 'rgba(42, 62, 54, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x - w * 0.22, bottomY - 2, 4, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(92, 168, 98, 0.85)';
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.25, bottomY - 2);
+  ctx.quadraticCurveTo(x - w * 0.30, bottomY - 9, x - w * 0.16, bottomY - 14);
+  ctx.stroke();
+
+  // 5. Colourful specimen fish inside the jar
+  ctx.save();
+  const cy = waterTop + (bottomY - waterTop) * 0.54;
+  ctx.translate(x + (fish.dir > 0 ? -0.8 : 0.8), cy);
+  ctx.scale(fish.dir, 1);
+  ctx.rotate(-0.14);
+
+  const fl = w * 0.34;
+  const fh = h * 0.135;
+
+  ctx.fillStyle = fish.fin;
+  ctx.beginPath();
+  ctx.moveTo(-fl * 0.72, 0);
+  ctx.lineTo(-fl * 1.24, -fh * 1.05);
+  ctx.lineTo(-fl * 1.02, 0);
+  ctx.lineTo(-fl * 1.24, fh * 1.05);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-fl * 0.22, -fh * 0.82);
+  ctx.quadraticCurveTo(0, -fh * 1.65, fl * 0.28, -fh * 0.78);
+  ctx.closePath();
+  ctx.fill();
+
+  const fg = ctx.createLinearGradient(0, -fh, 0, fh);
+  fg.addColorStop(0, fish.back);
+  fg.addColorStop(0.55, fish.side);
+  fg.addColorStop(1, fish.belly);
+  ctx.fillStyle = fg;
+  ctx.strokeStyle = 'rgba(26, 17, 12, 0.65)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, fl, fh, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (fish.mark === 'bars') {
+    ctx.strokeStyle = fish.accent;
+    ctx.lineWidth = 1.4;
+    for (const bx of [-fl * 0.42, -fl * 0.08, fl * 0.24]) {
+      ctx.beginPath();
+      ctx.moveTo(bx, -fh * 0.7);
+      ctx.lineTo(bx - 0.8, fh * 0.5);
+      ctx.stroke();
+    }
+  } else if (fish.mark === 'patches') {
+    ctx.fillStyle = fish.accent;
+    ctx.beginPath();
+    ctx.arc(-fl * 0.22, -fh * 0.2, 2.3, 0, Math.PI * 2);
+    ctx.arc(fl * 0.3, -fh * 0.12, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (fish.mark === 'stripe') {
+    ctx.strokeStyle = fish.accent;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-fl * 0.72, 0);
+    ctx.lineTo(fl * 0.55, 0);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = fish.accent;
+    for (const [sx, sy] of [[-fl * 0.35, -fh * 0.25], [0, -fh * 0.3], [fl * 0.25, 0.2]]) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = rgba(fish.fin, 0.88);
+  ctx.beginPath();
+  ctx.ellipse(fl * 0.14, fh * 0.42, fl * 0.24, fh * 0.36, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#191820';
+  ctx.beginPath();
+  ctx.arc(fl * 0.62, -fh * 0.16, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(fl * 0.65, -fh * 0.25, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(240, 252, 255, 0.75)';
+  ctx.beginPath();
+  ctx.arc(x + fish.dir * 5, cy - 8, 1.2, 0, Math.PI * 2);
+  ctx.arc(x + fish.dir * 3, cy - 12.5, 0.85, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(218, 244, 255, 0.36)';
+  ctx.fillRect(x - w * 0.5, bottomY - 3.5, w, 3.5);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.64)';
+  ctx.lineWidth = 2.0;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - w * 0.34, bodyTop + 5);
+  ctx.lineTo(x - w * 0.34, bottomY - 6);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.35, bodyTop + 7);
+  ctx.lineTo(x + w * 0.35, bottomY - 7);
+  ctx.stroke();
+
+  ctx.restore();
+
+  traceJar();
+  ctx.strokeStyle = 'rgba(240, 250, 255, 0.72)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, renderMiniStage = null }) {
   ctx.save();
 
@@ -254,26 +439,31 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
     ctx.fillRect(312, sy + 14, 9, 14);
     ctx.fillRect(468, sy + 14, 9, 14);
   }
-  // Corked apothecary bait jars with parchment labels on top shelf (y 150)
-  for (const [jx, col] of [[322, '#D9544D'], [354, '#FFD45A'], [386, '#6CE8B8'], [418, '#F29B8B'], [450, '#78B6EB']]) {
-    ctx.fillStyle = 'rgba(220, 240, 250, 0.34)';
-    ctx.strokeStyle = 'rgba(240, 248, 255, 0.62)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(jx - 11, 118, 22, 32, 4);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(jx, 137, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    // Cream jar label + cork stopper
-    ctx.fillStyle = '#F2E5C6';
-    ctx.fillRect(jx - 8, 124, 16, 7);
-    ctx.fillStyle = '#6B5642';
-    ctx.fillRect(jx - 5, 127, 10, 1.5);
-    ctx.fillStyle = '#BA8B4E';
-    ctx.fillRect(jx - 7, 113, 14, 6);
+  // Top shelf (y 150): 5 corked apothecary glass specimen jars holding colourful fish
+  const topJars = [
+    {
+      x: 316, waterCol: '#5FC6D8',
+      fish: { dir: 1, back: '#FAF8F2', side: '#FFFDF8', belly: '#F4EFE4', fin: '#FF7036', accent: '#FF5622', mark: 'patches' },
+    },
+    {
+      x: 352, waterCol: '#6CD2C4',
+      fish: { dir: -1, back: '#247E78', side: '#56D4BD', belly: '#FF9832', fin: '#FF6D30', accent: '#FFE066', mark: 'spots' },
+    },
+    {
+      x: 388, waterCol: '#7AC0DC',
+      fish: { dir: 1, back: '#4B782E', side: '#F2C646', belly: '#FAF0C4', fin: '#F05E28', accent: '#283214', mark: 'bars' },
+    },
+    {
+      x: 424, waterCol: '#6BA2E0',
+      fish: { dir: -1, back: '#283C7A', side: '#7A8CE2', belly: '#ECEFFA', fin: '#B874FF', accent: '#7FFFD0', mark: 'spots' },
+    },
+    {
+      x: 460, waterCol: '#78CCE0',
+      fish: { dir: 1, back: '#3C6C8C', side: '#ECF2F6', belly: '#FFFFFF', fin: '#EB3832', accent: '#F2D66E', mark: 'stripe' },
+    },
+  ];
+  for (const j of topJars) {
+    drawFishJar(ctx, { x: j.x, bottomY: 150, w: 28, h: 40, waterCol: j.waterCol, fish: j.fish });
   }
   // Middle shelf (y 260): spoked brass reels & clasp tackle box
   for (const rx of [328, 372]) {
@@ -313,21 +503,23 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   ctx.fillStyle = '#F2E5C6';
   ctx.fillRect(418, 243, 24, 8);
 
-  // Bottom shelf (y 370): labeled jars, wooden lure box & lush terracotta potted fern
-  for (const [jx, col] of [[322, '#E8443A'], [354, '#F2C14E'], [384, '#6CA9E8']]) {
-    ctx.fillStyle = 'rgba(220, 240, 250, 0.36)';
-    ctx.strokeStyle = 'rgba(240, 248, 255, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(jx - 10, 342, 20, 28, 3);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.arc(jx, 359, 4.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#BA8B4E';
-    ctx.fillRect(jx - 6, 338, 12, 4.5);
+  // Bottom shelf (y 370): 3 glass specimen jars with colourful fish & lush terracotta potted fern
+  const bottomJars = [
+    {
+      x: 320, waterCol: '#6AD6CE',
+      fish: { dir: 1, back: '#244A64', side: '#6E98B0', belly: '#FF6B32', fin: '#F24834', accent: '#FFE6D4', mark: 'spots' },
+    },
+    {
+      x: 356, waterCol: '#74CEE6',
+      fish: { dir: -1, back: '#266038', side: '#94BA44', belly: '#EFE082', fin: '#427A40', accent: '#1D381E', mark: 'bars' },
+    },
+    {
+      x: 392, waterCol: '#69B8E8',
+      fish: { dir: 1, back: '#4A8BB5', side: '#C2ECFF', belly: '#F4FAFF', fin: '#7CF2FF', accent: '#36C8F0', mark: 'stripe' },
+    },
+  ];
+  for (const j of bottomJars) {
+    drawFishJar(ctx, { x: j.x, bottomY: 370, w: 26, h: 36, waterCol: j.waterCol, fish: j.fish });
   }
   ctx.fillStyle = '#A8623E';
   ctx.strokeStyle = '#6E3B21';
