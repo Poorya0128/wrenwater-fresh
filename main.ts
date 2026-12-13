@@ -1,8 +1,7 @@
-// The WRENWATER hand-in. The game itself is the static folder game/ (one index.html, plain
-// ES modules, four style sheets and five local fonts, nothing fetched from the network);
-// the four photo scenes live in screenshots/. This program copies both into /output (or
-// into MAKEFUN_OUTPUT_DIR during local runs) and lets the kit's buildDossier write
-// dossier.json beside them. To play instead: `node serve.ts`, then http://localhost:8080.
+// WRENWATER hand-in entrypoint (Node 22, standard library only).
+// Copies static game/ files and four 1280x800 screenshots/ into /output (or MAKEFUN_OUTPUT_DIR),
+// then builds dossier.json via the unchanged kit library in vendor/makefun-game.ts.
+// Local play: `node serve.ts` and open http://localhost:8080 (or --port 8090 if 8080 is busy).
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
