@@ -7,6 +7,8 @@ import { initPaperGrain } from './ui/icon-set.js';
 import { renderComponentSheet } from './ui/component-sheet.js';
 import { renderFishingFramePreview } from './ui/fishing-frame.js';
 import { createSceneComposer } from './world/scene-composer.js';
+import { drawWren } from './characters/wren-angler.js';
+import { drawBiscuit } from './characters/biscuit-cat.js';
 
 async function boot() {
   const screenEl = document.getElementById('screen');
@@ -64,6 +66,12 @@ async function boot() {
       k: scaleInfo.k,
       grain: photoMode !== 'look',
       catches: photoMode === 'look' ? [1, 2] : [],
+      drawCharacters(ctx, palette) {
+        if (lookWater === 'willow') {
+          drawBiscuit(ctx, { x: 196, y: 268, palette, animTime, winter: false });
+          drawWren(ctx, { x: 120, y: 268, palette, animTime, pose: 'ready', winter: false });
+        }
+      },
     });
     worldCtx.restore();
   }
