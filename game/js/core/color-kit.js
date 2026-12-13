@@ -2,20 +2,27 @@
 
 import { clamp } from './math-kit.js';
 
+const hexCache = new Map();
+
 export function hexToRgb(hex) {
-  const clean = String(hex).trim().replace('#', '');
-  if (clean.length === 3) {
-    return {
-      r: parseInt(clean[0] + clean[0], 16),
-      g: parseInt(clean[1] + clean[1], 16),
-      b: parseInt(clean[2] + clean[2], 16),
-    };
-  }
-  return {
-    r: parseInt(clean.slice(0, 2), 16) || 0,
-    g: parseInt(clean.slice(2, 4), 16) || 0,
-    b: parseInt(clean.slice(4, 6), 16) || 0,
-  };
+  const key = String(hex);
+  const cached = hexCache.get(key);
+  if (cached) return cached;
+  const clean = key.trim().replace('#', '');
+  const out = clean.length === 3
+    ? {
+        r: parseInt(clean[0] + clean[0], 16),
+        g: parseInt(clean[1] + clean[1], 16),
+        b: parseInt(clean[2] + clean[2], 16),
+      }
+    : {
+        r: parseInt(clean.slice(0, 2), 16) || 0,
+        g: parseInt(clean.slice(2, 4), 16) || 0,
+        b: parseInt(clean.slice(4, 6), 16) || 0,
+      };
+  if (hexCache.size > 512) hexCache.clear();
+  hexCache.set(key, out);
+  return out;
 }
 
 export function rgbToHex(r, g, b) {

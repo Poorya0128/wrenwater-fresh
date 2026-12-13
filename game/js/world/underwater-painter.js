@@ -7,7 +7,7 @@ import { STAGE_WIDTH, STAGE_HEIGHT, WY, depthToStageY } from '../data/waters.js'
 const CUTAWAY_STONES = (() => {
   const rng = createRandom(hashSeed('underwater-v2', 'cutaway-stones'));
   const list = [];
-  for (let i = 0; i < 115; i++) {
+  for (let i = 0; i < 44; i++) {
     list.push({
       x: rng.range(10, STAGE_WIDTH - 20),
       depthFrac: Math.pow(rng.range(0.05, 0.96), 0.72),
@@ -83,7 +83,7 @@ const WILLOW_SHAFTS = (() => {
 function getPebbles(water) {
   const rng = createRandom(hashSeed(water.id, 'pebbles-v2'));
   const list = [];
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 45; i++) {
     const x = rng.range(16, STAGE_WIDTH - 16);
     const rx = rng.range(2.2, 6.2);
     const ry = rx * rng.range(0.45, 0.65);
@@ -270,7 +270,7 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
     ctx.fill();
   }
 
-  // Embedded river cobbles & pebbles packed cleanly across the soil cutaway
+  // Embedded river cobbles & pebbles packed cleanly across the soil cutaway (zero save/restore per stone)
   for (const cs of CUTAWAY_STONES) {
     const surfaceY = depthToStageY(floorDepthAtFn(water, cs.x));
     const maxDrop = Math.max(12, STAGE_HEIGHT - surfaceY - 6);
@@ -279,12 +279,9 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
       ? lightenHex(palette.water.floorTop, cs.tone * 0.9)
       : mixHex(palette.water.floorTop, palette.water.floorBottom, 0.55 - cs.tone);
 
-    ctx.save();
-    ctx.translate(cs.x, cy);
-    ctx.rotate(cs.rot);
     ctx.fillStyle = rgba(baseStone, 0.62);
     ctx.beginPath();
-    ctx.ellipse(0, 0, cs.rx, cs.ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(cs.x, cy, cs.rx, cs.ry, cs.rot, 0, Math.PI * 2);
     ctx.fill();
 
     if (cs.inked) {
@@ -293,10 +290,9 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
       ctx.stroke();
       ctx.strokeStyle = rgba(lightenHex(baseStone, 0.35), 0.35);
       ctx.beginPath();
-      ctx.ellipse(0, 0, cs.rx * 0.72, cs.ry * 0.65, 0, Math.PI * 1.1, Math.PI * 1.88);
+      ctx.ellipse(cs.x, cy, cs.rx * 0.72, cs.ry * 0.65, cs.rot, Math.PI * 1.1, Math.PI * 1.88);
       ctx.stroke();
     }
-    ctx.restore();
   }
 
   // Submerged gnarled roots embedded under the dock bank at Willow
@@ -336,28 +332,41 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // 65 seeded pebbles scattered along the open floor contour
+  // 65 seeded pebbles scattered along the open floor contour (batched by tone bucket)
   const pebbles = getPebbles(water);
+  const pebBuckets = [palette.water.floorBottom, sandyTop, lightenHex(sandyTop, 0.14)];
+  for (let b = 0; b < 3; b++) {
+    ctx.fillStyle = pebBuckets[b];
+    ctx.beginPath();
+    for (const p of pebbles) {
+      const bi = p.shade < 0 ? 0 : p.shade < 0.11 ? 1 : 2;
+      if (bi !== b) continue;
+      const py = depthToStageY(floorDepthAtFn(water, p.x)) + 1.5;
+      ctx.moveTo(p.x + p.rx, py);
+      ctx.ellipse(p.x, py, p.rx, p.ry, 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.strokeStyle = rgba('#1D2824', 0.42);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
   for (const p of pebbles) {
     const py = depthToStageY(floorDepthAtFn(water, p.x)) + 1.5;
-    const col = p.shade >= 0
-      ? lightenHex(sandyTop, p.shade)
-      : palette.water.floorBottom;
-    ctx.fillStyle = col;
-    ctx.beginPath();
+    ctx.moveTo(p.x + p.rx, py);
     ctx.ellipse(p.x, py, p.rx, p.ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = rgba('#1D2824', 0.45);
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.35), 0.65);
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.arc(p.x, py, p.rx * 0.72, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
   }
+  ctx.stroke();
+
+  ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.35), 0.62);
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (const p of pebbles) {
+    const py = depthToStageY(floorDepthAtFn(water, p.x)) + 1.5;
+    const hr = p.rx * 0.72;
+    ctx.moveTo(p.x + Math.cos(Math.PI * 1.1) * hr, py + Math.sin(Math.PI * 1.1) * hr);
+    ctx.arc(p.x, py, hr, Math.PI * 1.1, Math.PI * 1.9);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -367,26 +376,23 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
 export function drawMotesAndBubbles(ctx, palette, animTime, bubbles = []) {
   ctx.save();
 
-  // Distant subtle background minnow silhouettes cruising in the mid-deep water
+  // Distant subtle background minnow silhouettes cruising in the mid-deep water (single batched fill)
   ctx.fillStyle = rgba(mixHex(palette.water.deep, palette.water.ray, 0.16), 0.35);
+  ctx.beginPath();
   for (const f of BG_MINNOWS) {
     const x = ((f.x + animTime * f.speed) % (STAGE_WIDTH - 120) + (STAGE_WIDTH - 120)) % (STAGE_WIDTH - 120) + 60;
     const y = f.y + Math.sin(animTime * 1.1 + f.phase) * 5;
     const dir = f.speed >= 0 ? 1 : -1;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(dir, 1);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, f.len * 0.45, f.len * 0.15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-f.len * 0.4, 0);
-    ctx.lineTo(-f.len * 0.68, -f.len * 0.18);
-    ctx.lineTo(-f.len * 0.64, f.len * 0.18);
+    const rx = f.len * 0.45;
+    const ry = f.len * 0.15;
+    ctx.moveTo(x + rx, y);
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.moveTo(x - dir * f.len * 0.4, y);
+    ctx.lineTo(x - dir * f.len * 0.68, y - f.len * 0.18);
+    ctx.lineTo(x - dir * f.len * 0.64, y + f.len * 0.18);
     ctx.closePath();
-    ctx.fill();
-    ctx.restore();
   }
+  ctx.fill();
 
   ctx.fillStyle = palette.water.ray;
   for (let band = 0; band < 2; band++) {
@@ -396,25 +402,26 @@ export function drawMotesAndBubbles(ctx, palette, animTime, bubbles = []) {
       const m = MOTES[idx];
       const x = ((m.x + animTime * m.vx) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
       const y = m.y + Math.sin(animTime * 0.8 + m.phase) * 4;
-      ctx.moveTo(x + m.r, y);
-      ctx.arc(x, y, m.r, 0, Math.PI * 2);
+      ctx.rect(x - m.r, y - m.r, m.r * 2, m.r * 2);
     }
     ctx.fill();
   }
   ctx.globalAlpha = 1;
 
+  ctx.strokeStyle = rgba('#E8F6FF', 0.38);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const phase = (animTime * 0.38 + i * 0.17) % 1;
     const bx = (i < 3 ? 395 + i * 26 : 755 + (i - 3) * 24) + Math.sin(animTime * 3 + i) * 3;
     const by = (i < 3 ? 430 : 540) - phase * (i < 3 ? 130 : 220);
     if (by > WY + 8) {
-      ctx.strokeStyle = rgba('#E8F6FF', 0.45 * (1 - phase * 0.5));
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(bx, by, 1.8 + (i % 3) * 0.7, 0, Math.PI * 2);
-      ctx.stroke();
+      const br = 1.8 + (i % 3) * 0.7;
+      ctx.moveTo(bx + br, by);
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
     }
   }
+  ctx.stroke();
 
   for (const b of bubbles) {
     ctx.strokeStyle = rgba('#E8F6FF', 0.6);

@@ -28,6 +28,9 @@ function weatherEffectText(weatherId, windSide) {
   return 'calm · no drift';
 }
 
+const PLAYABLE_WATERS = playableWaters();
+const PLAYABLE_SPECIES_IDS = PLAYABLE_WATERS.flatMap((w) => speciesForWater(w.id).map((s) => s.id));
+
 /**
  * Creates and binds the #top-bar owner controller.
  */
@@ -46,35 +49,54 @@ export function createTopBar({ el, onOpenAlmanac, onOpenMap, onOpenMenu }) {
     const weather = weatherById(weatherId);
     const auroraActive = water.id === 'frostlight' && Boolean(save.aurora);
 
-    const playable = playableWaters();
-    const playableSpeciesIds = playable.flatMap((w) => speciesForWater(w.id).map((s) => s.id));
-    const counts = almanacCounts(save.almanac, playableSpeciesIds);
-    const unlockedCount = save.unlockedWaters.filter((id) => playable.some((w) => w.id === id)).length;
-
-    const travelTitle = canTravel ? 'Valley Map / Travel (M)' : 'Finish this fish to travel (M)';
-    const key = [
+    const baseKey = [
       water.id,
       zone.id,
       floorM.toFixed(1),
       save.day,
-      save.minute,
+      period,
       weatherId,
       save.windSide,
       auroraActive,
       save.purse,
-      counts.fish,
-      counts.fishTotal,
-      counts.stamps,
-      counts.stampsTotal,
-      unlockedCount,
-      playable.length,
+      Object.keys(save.almanac || {}).length,
+      save.unlockedWaters.length,
       canTravel,
       save.equipped.lure,
       view?.depthM?.toFixed(1),
     ].join('|');
+    const minKey = `${baseKey}|${Math.floor(save.minute)}`;
+    if (minKey === lastRenderKey) return;
+    const onlyClockChanged = lastRenderKey && lastRenderKey.startsWith(`${baseKey}|`);
+    lastRenderKey = minKey;
 
-    if (key === lastRenderKey) return;
-    lastRenderKey = key;
+    if (onlyClockChanged) {
+      const clockNode = el.querySelector('.topbar-day .topbar-line2');
+      if (clockNode) clockNode.textContent = `${period.toUpperCase()} · ${clockText}`;
+      const hourSlot = el.querySelector('#topbar-hours-slot');
+      if (hourSlot) {
+        renderHourStrip(hourSlot, {
+          minute: save.minute,
+          oddsCtx: {
+            waterId: water.id,
+            zoneId: zone.id,
+            depthM: view?.depthM ?? 1.5,
+            floorM,
+            weatherId,
+            aurora: auroraActive,
+            lureId: save.equipped.lure,
+            lineId: save.equipped.line,
+            legendBitten: save.legendBitten || [],
+          },
+          bestPeriodCache,
+        });
+      }
+      return;
+    }
+
+    const counts = almanacCounts(save.almanac, PLAYABLE_SPECIES_IDS);
+    const unlockedCount = save.unlockedWaters.filter((id) => PLAYABLE_WATERS.some((w) => w.id === id)).length;
+    const travelTitle = canTravel ? 'Valley Map / Travel (M)' : 'Finish this fish to travel (M)';
 
     const auroraBadge = auroraActive ? '<span class="aurora-pill">AURORA</span>' : '';
     const pCol = PERIOD_COLORS[period] || 'var(--ink-text)';
@@ -119,7 +141,7 @@ export function createTopBar({ el, onOpenAlmanac, onOpenMap, onOpenMenu }) {
       </button>
       <div class="topbar-div"></div>
       <button type="button" class="topbar-map-btn" data-action="map" ${canTravel ? '' : 'disabled'} title="${travelTitle}" aria-label="${travelTitle}">
-        ${iconSvg('compass')}<span>${unlockedCount}/${playable.length}</span><span class="map-key-tag">M</span>
+        ${iconSvg('compass')}<span>${unlockedCount}/${PLAYABLE_WATERS.length}</span><span class="map-key-tag">M</span>
       </button>
       <button type="button" class="icon-btn" data-action="menu" aria-label="Pause menu (Esc)" title="Menu (Esc)">${iconSvg('menu')}</button>
     `;

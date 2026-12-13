@@ -11,11 +11,50 @@ function clampScaleFactor(L) {
   return Math.max(0.45, Math.min(1.5, L / 105));
 }
 
+const patternCache = new Map();
+
+function getPatternSamples(speciesId, pattern) {
+  const k = `${speciesId}|${pattern.type}|${pattern.count || 0}|${pattern.region || ''}|${pattern.small ? 1 : 0}`;
+  let cached = patternCache.get(k);
+  if (cached) return cached;
+  const rng = createRandom(hashSeed('fish-pattern', speciesId, pattern.type, pattern.count || 0));
+  if (pattern.type === 'spots') {
+    const n = pattern.count || 18;
+    cached = Array.from({ length: n }, () => ({
+      s: rng.range(0.06, pattern.region === 'all' ? 0.94 : 0.85),
+      yf: pattern.region === 'upper' ? rng.range(-0.4, 0.02) : rng.range(-0.36, 0.28),
+      rf: pattern.bean ? 0 : rng.range(pattern.rMin || 1.0, pattern.rMax || 1.9),
+      rot: rng.range(-0.2, 0.2),
+    }));
+  } else if (pattern.type === 'mottled' || pattern.type === 'patches') {
+    const n = pattern.count || 10;
+    cached = Array.from({ length: n }, () => {
+      const rxF = pattern.type === 'patches'
+        ? (pattern.small ? rng.range(0.05, 0.08) : rng.range(0.09, 0.15))
+        : rng.range(0.03, 0.08);
+      return {
+        s: rng.range(0.08, 0.88),
+        yf: rng.range(-0.35, 0.25),
+        rxF,
+        ryF: rxF * rng.range(0.45, 0.8),
+        rot: rng.range(-0.6, 0.6),
+      };
+    });
+  } else if (pattern.type === 'darkBand') {
+    cached = {
+      top: Array.from({ length: 11 }, (_, i) => ({ s: i / 10, yf: -0.08 + rng.range(-0.08, 0.08) })),
+      bot: Array.from({ length: 11 }, (_, i) => ({ s: (10 - i) / 10, yf: 0.1 + rng.range(-0.08, 0.08) })),
+    };
+  }
+  if (patternCache.size > 256) patternCache.clear();
+  patternCache.set(k, cached || []);
+  return cached;
+}
+
 /**
  * Draws a single species pattern pass inside an already-clipped fish body context.
  */
 export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNight, aurora }) {
-  const rng = createRandom(hashSeed('fish-pattern', speciesId, pattern.type, pattern.count || 0));
 
   if (pattern.type === 'bars') {
     const n = pattern.count || 6;
@@ -40,25 +79,24 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
   }
 
   if (pattern.type === 'spots') {
-    const n = pattern.count || 18;
+    const samples = getPatternSamples(speciesId, pattern);
+    const lFactor = clampScaleFactor(L);
     ctx.fillStyle = rgba(pattern.color, pattern.alpha ?? 0.72);
-    for (let i = 0; i < n; i++) {
-      const s = rng.range(0.06, pattern.region === 'all' ? 0.94 : 0.85);
-      const x = -0.32 * L + 0.82 * L * s;
-      const y = pattern.region === 'upper'
-        ? rng.range(-0.4 * H, 0.02 * H)
-        : rng.range(-0.36 * H, 0.28 * H);
-      const r = pattern.bean
-        ? Math.max(1.0, L * 0.014)
-        : rng.range(pattern.rMin || 1.0, pattern.rMax || 1.9) * clampScaleFactor(L);
-      ctx.beginPath();
+    ctx.beginPath();
+    for (const sp of samples) {
+      const x = -0.32 * L + 0.82 * L * sp.s;
+      const y = sp.yf * H;
+      const r = pattern.bean ? Math.max(1.0, L * 0.014) : sp.rf * lFactor;
       if (pattern.bean) {
-        ctx.ellipse(x, y, r * 1.45, r * 0.68, rng.range(-0.2, 0.2), 0, Math.PI * 2);
+        ctx.moveTo(x + r * 1.45, y);
+        ctx.ellipse(x, y, r * 1.45, r * 0.68, sp.rot, 0, Math.PI * 2);
       } else {
-        ctx.arc(x, y, Math.max(0.7, r), 0, Math.PI * 2);
+        const rad = Math.max(0.7, r);
+        ctx.moveTo(x + rad, y);
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
       }
-      ctx.fill();
     }
+    ctx.fill();
     return;
   }
 
@@ -70,26 +108,33 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
     const rad = Math.max(1.4, Math.min(dx * 0.60, dy * 0.72));
     const lw = clampScaleWidth(L);
     ctx.lineCap = 'round';
+    ctx.strokeStyle = rgba(pattern.color, pattern.alpha ?? 0.42);
+    ctx.lineWidth = lw;
+    ctx.beginPath();
     for (let c = 0; c < cols; c++) {
       for (let r = 0; r < rows; r++) {
         const sx = -0.24 * L + c * dx + (r % 2) * (dx * 0.5);
         const sy = -0.34 * H + r * dy;
-        const rowAlpha = (pattern.alpha ?? 0.42) * (1.05 - Math.abs(r / rows - 0.35) * 0.45);
-        // Subtle scale shadow rim
-        ctx.strokeStyle = rgba(pattern.color, rowAlpha);
-        ctx.lineWidth = lw;
-        ctx.beginPath();
+        ctx.moveTo(sx + Math.cos(-Math.PI * 0.44) * rad, sy + Math.sin(-Math.PI * 0.44) * rad);
         ctx.arc(sx, sy, rad, -Math.PI * 0.44, Math.PI * 0.44);
-        ctx.stroke();
-        // Warm reflective scale crest
-        if (pattern.highlight) {
-          ctx.strokeStyle = rgba(pattern.highlight, rowAlpha * 0.75);
-          ctx.lineWidth = lw * 0.75;
-          ctx.beginPath();
-          ctx.arc(sx - lw * 0.7, sy - lw * 0.3, Math.max(1.0, rad * 0.78), -Math.PI * 0.34, Math.PI * 0.24);
-          ctx.stroke();
+      }
+    }
+    ctx.stroke();
+
+    if (pattern.highlight) {
+      const hr = Math.max(1.0, rad * 0.78);
+      ctx.strokeStyle = rgba(pattern.highlight, (pattern.alpha ?? 0.42) * 0.72);
+      ctx.lineWidth = lw * 0.75;
+      ctx.beginPath();
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          const sx = -0.24 * L + c * dx + (r % 2) * (dx * 0.5) - lw * 0.7;
+          const sy = -0.34 * H + r * dy - lw * 0.3;
+          ctx.moveTo(sx + Math.cos(-Math.PI * 0.34) * hr, sy + Math.sin(-Math.PI * 0.34) * hr);
+          ctx.arc(sx, sy, hr, -Math.PI * 0.34, Math.PI * 0.24);
         }
       }
+      ctx.stroke();
     }
     return;
   }
@@ -103,20 +148,18 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
   }
 
   if (pattern.type === 'mottled' || pattern.type === 'patches') {
-    const n = pattern.count || 10;
+    const samples = getPatternSamples(speciesId, pattern);
     ctx.fillStyle = rgba(pattern.color, pattern.alpha ?? 0.45);
-    for (let i = 0; i < n; i++) {
-      const s = rng.range(0.08, 0.88);
-      const x = -0.32 * L + 0.82 * L * s;
-      const y = rng.range(-0.35 * H, 0.25 * H);
-      const rx = pattern.type === 'patches'
-        ? (pattern.small ? rng.range(0.05, 0.08) * L : rng.range(0.09, 0.15) * L)
-        : rng.range(0.03, 0.08) * L;
-      const ry = rx * rng.range(0.45, 0.8);
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, rng.range(-0.6, 0.6), 0, Math.PI * 2);
-      ctx.fill();
+    ctx.beginPath();
+    for (const mp of samples) {
+      const x = -0.32 * L + 0.82 * L * mp.s;
+      const y = mp.yf * H;
+      const rx = mp.rxF * L;
+      const ry = mp.ryF * L;
+      ctx.moveTo(x + Math.cos(mp.rot) * rx, y + Math.sin(mp.rot) * rx);
+      ctx.ellipse(x, y, rx, ry, mp.rot, 0, Math.PI * 2);
     }
+    ctx.fill();
     return;
   }
 
@@ -137,6 +180,9 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
   if (pattern.type === 'glowdots') {
     if (pattern.nightOnly && !isNight) return;
     const n = pattern.count || 8;
+    const haloR = Math.max(3.5, L * 0.048);
+    const coreR = Math.max(0.8, L * 0.012);
+    const baseA = isNight ? 0.92 : 0.55;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < n; i++) {
@@ -146,18 +192,17 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
       const col = aurora && speciesId === 'aurora-lanternjaw'
         ? ['#5CFFB0', '#3FD6E0', '#9A7BFF'][Math.floor((animTime * 0.8 + i) % 3)]
         : pattern.color;
-      const haloR = Math.max(3.5, L * 0.048);
-      const g = ctx.createRadialGradient(x, y, 0.4, x, y, haloR);
-      g.addColorStop(0, rgba(col, isNight ? 0.92 : 0.55));
-      g.addColorStop(0.45, rgba(col, isNight ? 0.35 : 0.18));
-      g.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = g;
+      ctx.fillStyle = rgba(col, baseA * 0.28);
       ctx.beginPath();
       ctx.arc(x, y, haloR, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = rgba(col, baseA * 0.55);
+      ctx.beginPath();
+      ctx.arc(x, y, haloR * 0.52, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = rgba('#F4FFFF', isNight ? 0.85 : 0.6);
       ctx.beginPath();
-      ctx.arc(x, y, Math.max(0.8, L * 0.012), 0, Math.PI * 2);
+      ctx.arc(x, y, coreR, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -165,20 +210,15 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
   }
 
   if (pattern.type === 'darkBand') {
+    const band = getPatternSamples(speciesId, pattern);
     ctx.fillStyle = rgba(pattern.color, pattern.alpha ?? 0.7);
     ctx.beginPath();
     ctx.moveTo(-0.3 * L, -0.08 * H);
-    for (let i = 0; i <= 10; i++) {
-      const s = i / 10;
-      const x = -0.3 * L + 0.72 * L * s;
-      const y = -0.08 * H + rng.range(-0.08, 0.08) * H;
-      ctx.lineTo(x, y);
+    for (const pt of band.top) {
+      ctx.lineTo(-0.3 * L + 0.72 * L * pt.s, pt.yf * H);
     }
-    for (let i = 10; i >= 0; i--) {
-      const s = i / 10;
-      const x = -0.3 * L + 0.72 * L * s;
-      const y = 0.1 * H + rng.range(-0.08, 0.08) * H;
-      ctx.lineTo(x, y);
+    for (const pt of band.bot) {
+      ctx.lineTo(-0.3 * L + 0.72 * L * pt.s, pt.yf * H);
     }
     ctx.closePath();
     ctx.fill();

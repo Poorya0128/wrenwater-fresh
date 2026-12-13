@@ -15,29 +15,58 @@ function triWave(t) {
   return 1 - Math.abs(f * 2 - 1);
 }
 
+// Crisp alpine massif: tall jagged glacier peaks framing a central frozen creek pass
+const HERO_PEAKS = [
+  { x: -10, y: 120 },
+  { x: 58, y: 98 },
+  { x: 112, y: 126 },
+  { x: 188, y: 74 },
+  { x: 256, y: 132 },
+  { x: 318, y: 116 },
+  { x: 392, y: 184 },
+  { x: 465, y: 196 },
+  { x: 538, y: 190 },
+  { x: 615, y: 162 },
+  { x: 694, y: 112 },
+  { x: 760, y: 142 },
+  { x: 836, y: 90 },
+  { x: 910, y: 122 },
+  { x: 970, y: 104 },
+];
+
 function peakY(x) {
-  const r1 = triWave(0.0022 * x + 0.15) * 68;
-  const r2 = triWave(0.0061 * x + 0.55) * 32;
-  const r3 = Math.sin(0.019 * x + 1.1) * 10;
-  return 216 - r1 - r2 - r3;
+  for (let i = 0; i < HERO_PEAKS.length - 1; i++) {
+    const a = HERO_PEAKS[i];
+    const b = HERO_PEAKS[i + 1];
+    if (x >= a.x && x <= b.x) {
+      const f = (x - a.x) / (b.x - a.x);
+      return a.y + (b.y - a.y) * f + Math.sin(0.07 * x) * 3;
+    }
+  }
+  return 140;
+}
+
+function farPeakY(x) {
+  return 162 - triWave(0.0028 * x + 0.4) * 52 - triWave(0.0072 * x + 0.1) * 18;
 }
 
 function bankY(x) {
-  return 248 + 7 * Math.sin(0.008 * x + 0.7) + 4 * Math.sin(0.021 * x + 1.4);
+  const pass = Math.exp(-Math.pow((x - 465) / 140, 2));
+  return 246 - (1 - pass) * 10 + 5 * Math.sin(0.009 * x + 0.7) + 3 * Math.sin(0.024 * x + 1.4);
 }
 
 const PINES = (() => {
-  const rng = createRandom(hashSeed('frostlight', 'pines'));
+  const rng = createRandom(hashSeed('frostlight-v2', 'pines'));
   const list = [];
-  for (let i = 0; i < 24; i++) {
-    const leftSide = i < 10;
-    const x = leftSide
-      ? 12 + i * 31 + rng.range(-6, 6)
-      : 440 + (i - 10) * 37 + rng.range(-7, 7);
-    const baseY = 250 + rng.range(-6, 5);
-    const h = rng.range(40, 64);
-    const w = rng.range(18, 30);
-    list.push({ x, baseY, h, w });
+  // Left forest framing behind hut & edge (0..225), right dense conifers (645..955), sparing center creek view
+  const xs = [10, 34, 62, 118, 146, 174, 204, 642, 672, 704, 738, 768, 798, 828, 856, 886, 916, 944];
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i] + rng.range(-5, 5);
+    const isTallEdge = x < 95 || x > 815;
+    const baseY = bankY(x) + rng.range(1, 7);
+    const h = isTallEdge ? rng.range(72, 112) : rng.range(46, 76);
+    const w = h * rng.range(0.38, 0.48);
+    list.push({ x, baseY, h, w, tiers: isTallEdge ? 5 : 4 });
   }
   return list;
 })();
@@ -94,11 +123,22 @@ const UNDER_WEEDS = (() => {
 })();
 
 const PALE_ROCKS = (() => {
-  const rng = createRandom(hashSeed('frostlight', 'rocks'));
-  return Array.from({ length: 8 }, () => ({
-    x: rng.range(220, 910),
-    rx: rng.range(10, 22),
-    ry: rng.range(6, 11),
+  const rng = createRandom(hashSeed('frostlight-v2', 'rocks'));
+  return Array.from({ length: 12 }, (_, i) => ({
+    x: 205 + i * 64 + rng.range(-12, 12),
+    rx: rng.range(12, 26),
+    ry: rng.range(7, 14),
+    hasCrystal: i % 3 === 0,
+  }));
+})();
+
+const FROST_PEBBLES = (() => {
+  const rng = createRandom(hashSeed('frostlight-v2', 'pebbles'));
+  return Array.from({ length: 48 }, () => ({
+    x: rng.range(18, STAGE_WIDTH - 18),
+    rx: rng.range(2.2, 6.2),
+    ry: rng.range(1.1, 2.8),
+    tone: rng.int(0, 2),
   }));
 })();
 
@@ -131,88 +171,223 @@ function drawRimCurve(ctx, yFn, palette) {
 }
 
 function drawFar(ctx, palette, weatherId) {
-  let rockCol = landLayerColor(palette.isNight ? '#34496D' : '#738DB5', palette.haze, palette.light, 0.35);
-  if (weatherId === 'fog') rockCol = mixHex(rockCol, palette.haze, 0.3);
+  let backCol = landLayerColor(palette.isNight ? '#243656' : '#8BA4C8', palette.haze, palette.light, 0.32);
+  let rockLit = landLayerColor(palette.isNight ? '#4B6794' : '#96B0D2', palette.haze, palette.light, 0.42);
+  let rockShade = landLayerColor(palette.isNight ? '#273A5C' : '#587199', palette.haze, palette.light, 0.42);
+  let snowLit = landLayerColor(palette.isNight ? '#B8D0EC' : '#F4F9FF', palette.haze, palette.light, 0.54);
+  let snowShade = landLayerColor(palette.isNight ? '#5C7AA4' : '#B6CDE4', palette.haze, palette.light, 0.54);
+  if (weatherId === 'fog') {
+    backCol = mixHex(backCol, palette.haze, 0.35);
+    rockLit = mixHex(rockLit, palette.haze, 0.3);
+    rockShade = mixHex(rockShade, palette.haze, 0.3);
+    snowLit = mixHex(snowLit, palette.haze, 0.3);
+    snowShade = mixHex(snowShade, palette.haze, 0.3);
+  }
 
+  // Distant atmospheric ridge silhouette
   ctx.beginPath();
   ctx.moveTo(0, WY + 2);
-  for (let x = 0; x <= STAGE_WIDTH; x += 6) {
-    ctx.lineTo(x, peakY(x));
+  for (let x = 0; x <= STAGE_WIDTH; x += 8) {
+    ctx.lineTo(x, farPeakY(x));
   }
   ctx.lineTo(STAGE_WIDTH, WY + 2);
   ctx.closePath();
-  ctx.fillStyle = rockCol;
+  ctx.fillStyle = backCol;
   ctx.fill();
 
-  // Snow caps restricted strictly to the upper ~30% of each jagged peak
-  let snowCol = landLayerColor('#E6F0FA', palette.haze, palette.light, 0.48);
-  if (weatherId === 'fog') snowCol = mixHex(snowCol, palette.haze, 0.3);
+  // Foreground faceted alpine massif
+  ctx.beginPath();
+  ctx.moveTo(HERO_PEAKS[0].x, WY + 2);
+  for (const p of HERO_PEAKS) {
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.lineTo(HERO_PEAKS[HERO_PEAKS.length - 1].x, WY + 2);
+  ctx.closePath();
+  ctx.fillStyle = rockShade;
+  ctx.fill();
+
+  // Clip facets cleanly to the mountain silhouette so no polygon seams ever show below peaks
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = rgba(snowCol, palette.isNight ? 0.58 : 0.9);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(STAGE_WIDTH, 0);
-  const snowCeiling = 166;
-  for (let x = STAGE_WIDTH; x >= 0; x -= 6) {
-    const p = peakY(x);
-    const jag = 6 * Math.sin(0.055 * x) + 4 * Math.cos(0.11 * x);
-    ctx.lineTo(x, Math.min(snowCeiling + jag, p + 34));
+
+  // Alternating sunlit & shadowed mountain ridge facets extending cleanly down behind snowbanks
+  for (let i = 1; i < HERO_PEAKS.length - 1; i += 2) {
+    const prev = HERO_PEAKS[i - 1];
+    const peak = HERO_PEAKS[i];
+    const next = HERO_PEAKS[i + 1];
+    const baseLine = WY + 4;
+    const spineX = peak.x + (next.x - prev.x) * 0.08;
+
+    // Lit left snowfield facet tapering softly down the ridge
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.lineTo(peak.x, peak.y);
+    ctx.lineTo(spineX, baseLine);
+    ctx.lineTo(prev.x, baseLine);
+    ctx.closePath();
+    ctx.fillStyle = snowLit;
+    ctx.fill();
+
+    // Mid-slope lit slate granite band emerging below snowline
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y + 38);
+    ctx.lineTo(peak.x - 4, peak.y + 48);
+    ctx.lineTo(spineX, baseLine);
+    ctx.lineTo(prev.x, baseLine);
+    ctx.closePath();
+    ctx.fillStyle = rockLit;
+    ctx.fill();
+
+    // Cool shadowed right snow facet & slate spur
+    ctx.beginPath();
+    ctx.moveTo(peak.x, peak.y);
+    ctx.lineTo(next.x, next.y);
+    ctx.lineTo(next.x, baseLine);
+    ctx.lineTo(spineX, baseLine);
+    ctx.closePath();
+    ctx.fillStyle = snowShade;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(peak.x + 6, peak.y + 46);
+    ctx.lineTo(next.x, next.y + 32);
+    ctx.lineTo(next.x, baseLine);
+    ctx.lineTo(spineX, baseLine);
+    ctx.closePath();
+    ctx.fillStyle = rockShade;
+    ctx.fill();
   }
-  ctx.closePath();
-  ctx.fill();
+
+  // Horizon misty veil blending mountain base smoothly into frozen creek valley
+  const veil = ctx.createLinearGradient(0, 178, 0, 250);
+  veil.addColorStop(0, rgba(palette.haze, 0));
+  veil.addColorStop(1, rgba(palette.haze, palette.isNight ? 0.42 : 0.36));
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 178, STAGE_WIDTH, 72);
   ctx.restore();
 
   drawRimCurve(ctx, peakY, palette);
 }
 
 function drawMidPines(ctx, palette, weatherId) {
-  let pineCol = landLayerColor('#183049', palette.haze, palette.light, 0.6);
-  let snowCol = landLayerColor('#E6F0FA', palette.haze, palette.light, 0.65);
+  let pineDark = landLayerColor('#13283F', palette.haze, palette.light, 0.65);
+  let pineMid = landLayerColor('#1D3B56', palette.haze, palette.light, 0.65);
+  let snowCol = landLayerColor('#D9E9FA', palette.haze, palette.light, 0.72);
+  let snowShade = landLayerColor('#8FAFD0', palette.haze, palette.light, 0.72);
   if (weatherId === 'fog') {
-    pineCol = mixHex(pineCol, palette.haze, 0.3);
+    pineDark = mixHex(pineDark, palette.haze, 0.3);
+    pineMid = mixHex(pineMid, palette.haze, 0.3);
     snowCol = mixHex(snowCol, palette.haze, 0.3);
+    snowShade = mixHex(snowShade, palette.haze, 0.3);
   }
 
+  // 1. All conifer trunks
+  ctx.fillStyle = shadeHex(pineDark, 0.42);
+  ctx.beginPath();
   for (const p of PINES) {
-    // Trunk anchor down into the snowbank
-    ctx.fillStyle = shadeHex(pineCol, 0.35);
-    ctx.fillRect(p.x - 2, p.baseY - 6, 4, 22);
+    ctx.rect(p.x - 2.6, p.baseY - p.h * 0.16, 5.2, p.h * 0.22 + 8);
+  }
+  ctx.fill();
 
-    // Three stacked tiered bough triangles
-    for (let t = 0; t < 3; t++) {
-      const tierBaseY = p.baseY - t * (p.h * 0.25);
-      const tierTopY = tierBaseY - p.h * (0.46 - t * 0.05);
-      const halfW = p.w * (0.56 - t * 0.1);
-
-      ctx.fillStyle = pineCol;
-      ctx.beginPath();
+  // 2. All dark evergreen boughs
+  ctx.fillStyle = pineDark;
+  ctx.beginPath();
+  for (const p of PINES) {
+    const tiers = p.tiers || 4;
+    for (let t = 0; t < tiers; t++) {
+      const f = t / Math.max(1, tiers - 1);
+      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
+      const halfW = p.w * (0.58 - f * 0.34);
       ctx.moveTo(p.x, tierTopY);
-      ctx.quadraticCurveTo(p.x - halfW * 0.5, (tierTopY + tierBaseY) * 0.55, p.x - halfW, tierBaseY);
-      ctx.lineTo(p.x + halfW, tierBaseY);
-      ctx.quadraticCurveTo(p.x + halfW * 0.5, (tierTopY + tierBaseY) * 0.55, p.x, tierTopY);
-      ctx.fill();
-
-      // Upper edge snow dusting (#E6F0FA at 90%)
-      ctx.fillStyle = rgba(snowCol, palette.isNight ? 0.55 : 0.9);
-      ctx.beginPath();
-      ctx.moveTo(p.x, tierTopY);
-      ctx.lineTo(p.x - halfW * 0.72, tierTopY + (tierBaseY - tierTopY) * 0.45);
-      ctx.quadraticCurveTo(p.x, tierTopY + 5, p.x + halfW * 0.72, tierTopY + (tierBaseY - tierTopY) * 0.45);
-      ctx.closePath();
-      ctx.fill();
+      ctx.quadraticCurveTo(p.x - halfW * 0.6, (tierTopY + tierBaseY) * 0.62, p.x - halfW, tierBaseY + 2);
+      ctx.quadraticCurveTo(p.x - halfW * 0.35, tierBaseY - 2, p.x, tierBaseY + 1);
+      ctx.quadraticCurveTo(p.x + halfW * 0.35, tierBaseY - 2, p.x + halfW, tierBaseY + 2);
+      ctx.quadraticCurveTo(p.x + halfW * 0.6, (tierTopY + tierBaseY) * 0.62, p.x, tierTopY);
     }
   }
+  ctx.fill();
+
+  // 3. All mid needle triangles
+  ctx.fillStyle = pineMid;
+  ctx.beginPath();
+  for (const p of PINES) {
+    const tiers = p.tiers || 4;
+    for (let t = 0; t < tiers; t++) {
+      const f = t / Math.max(1, tiers - 1);
+      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
+      const halfW = p.w * (0.58 - f * 0.34);
+      const midY = tierTopY + (tierBaseY - tierTopY) * 0.62;
+      ctx.moveTo(p.x, tierTopY);
+      ctx.lineTo(p.x - halfW * 0.72, midY);
+      ctx.lineTo(p.x + halfW * 0.72, midY);
+      ctx.closePath();
+    }
+  }
+  ctx.fill();
+
+  // 4. All scalloped snow caps
+  ctx.fillStyle = rgba(snowCol, palette.isNight ? 0.68 : 0.94);
+  ctx.beginPath();
+  for (const p of PINES) {
+    const tiers = p.tiers || 4;
+    for (let t = 0; t < tiers; t++) {
+      const f = t / Math.max(1, tiers - 1);
+      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
+      const halfW = p.w * (0.58 - f * 0.34);
+      const dH = tierBaseY - tierTopY;
+      ctx.moveTo(p.x, tierTopY);
+      ctx.quadraticCurveTo(p.x - halfW * 0.55, tierTopY + dH * 0.35, p.x - halfW * 0.78, tierTopY + dH * 0.56);
+      ctx.quadraticCurveTo(p.x - halfW * 0.35, tierTopY + dH * 0.42, p.x, tierTopY + dH * 0.54);
+      ctx.quadraticCurveTo(p.x + halfW * 0.35, tierTopY + dH * 0.42, p.x + halfW * 0.78, tierTopY + dH * 0.56);
+      ctx.quadraticCurveTo(p.x + halfW * 0.55, tierTopY + dH * 0.35, p.x, tierTopY);
+    }
+  }
+  ctx.fill();
+
+  // 5. All cool snow underside shadows
+  ctx.fillStyle = rgba(snowShade, 0.35);
+  ctx.beginPath();
+  for (const p of PINES) {
+    const tiers = p.tiers || 4;
+    for (let t = 0; t < tiers; t++) {
+      const f = t / Math.max(1, tiers - 1);
+      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
+      const halfW = p.w * (0.58 - f * 0.34);
+      const sy = tierTopY + (tierBaseY - tierTopY) * 0.52;
+      ctx.moveTo(p.x + halfW * 0.55, sy);
+      ctx.ellipse(p.x, sy, halfW * 0.55, 2.2, 0, 0, Math.PI * 2);
+    }
+  }
+  ctx.fill();
 }
 
 function drawNearSnowbanks(ctx, palette, weatherId) {
-  let snowTop = landLayerColor('#E6EEF7', palette.haze, palette.light, 0.85);
-  let snowShade = landLayerColor('#B5C8DE', palette.haze, palette.light, 0.85);
+  let snowTop = landLayerColor(palette.isNight ? '#C8DCF2' : '#EDF4FC', palette.haze, palette.light, 0.85);
+  let snowShade = landLayerColor(palette.isNight ? '#82A0C6' : '#B7CCE3', palette.haze, palette.light, 0.85);
   if (weatherId === 'fog') {
-    snowTop = mixHex(snowTop, palette.haze, 0.2);
-    snowShade = mixHex(snowShade, palette.haze, 0.2);
+    snowTop = mixHex(snowTop, palette.haze, 0.22);
+    snowShade = mixHex(snowShade, palette.haze, 0.22);
   }
 
+  // Distant frozen valley river winding softly through the mountain pass
+  const riverGrad = ctx.createLinearGradient(0, 224, 0, 252);
+  riverGrad.addColorStop(0, rgba(palette.isNight ? '#365076' : '#8BA9CA', 0.72));
+  riverGrad.addColorStop(1, rgba(palette.isNight ? '#213452' : '#6485AC', 0.85));
+  ctx.fillStyle = riverGrad;
+  ctx.beginPath();
+  ctx.moveTo(415, 226);
+  ctx.lineTo(520, 226);
+  ctx.quadraticCurveTo(585, 238, 665, 252);
+  ctx.lineTo(295, 252);
+  ctx.quadraticCurveTo(360, 238, 415, 226);
+  ctx.closePath();
+  ctx.fill();
+
+  // Rolling snowbanks framing both shores
   ctx.beginPath();
   ctx.moveTo(0, WY + 2);
   for (let x = 0; x <= STAGE_WIDTH; x += 10) {
@@ -220,17 +395,23 @@ function drawNearSnowbanks(ctx, palette, weatherId) {
   }
   ctx.lineTo(STAGE_WIDTH, WY + 2);
   ctx.closePath();
-  const g = ctx.createLinearGradient(0, 240, 0, WY + 2);
+  const g = ctx.createLinearGradient(0, 232, 0, WY + 2);
   g.addColorStop(0, snowTop);
   g.addColorStop(1, snowShade);
   ctx.fillStyle = g;
   ctx.fill();
 
+  // Gentle sweeping snowdrift shadow contours across foreground bank
+  ctx.fillStyle = rgba(snowShade, 0.42);
+  ctx.beginPath();
+  ctx.ellipse(240, 258, 125, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(690, 256, 150, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   drawRimCurve(ctx, bankY, palette);
 }
 
-function drawUnderwater(ctx, palette, weatherId, aurLevel, animTime) {
-  // 1. Light cones beneath the three holes (already painted via underwater-painter drawLightShafts; add subtle frost shimmer)
+function paintFrostlightUnderwaterStatic(ctx, palette, weatherId) {
   const rayAlpha = weatherId === 'snow' || weatherId === 'storm' ? 0.07 : 0.1;
   ctx.fillStyle = rgba(palette.ray, rayAlpha);
   for (const h of HOLES) {
@@ -243,7 +424,6 @@ function drawUnderwater(ctx, palette, weatherId, aurLevel, animTime) {
     ctx.fill();
   }
 
-  // 2. Hanging translucent under-ice crystals
   const cryCol = palette.isNight ? '#6892BC' : '#9CC9E8';
   ctx.fillStyle = rgba(cryCol, 0.42);
   for (const c of UNDER_CRYSTALS) {
@@ -255,22 +435,63 @@ function drawUnderwater(ctx, palette, weatherId, aurLevel, animTime) {
     ctx.fill();
   }
 
-  // 3. Pale lakebed rocks (aligned cleanly along slope depth)
-  const rockMain = mulLight('#8AA0AE', 0.45 + 0.55 * palette.light);
-  const rockHi = mulLight('#C2D4DF', 0.45 + 0.55 * palette.light);
-  for (const r of PALE_ROCKS) {
-    const fy = depthToStageY(floorDepthAt(FROSTLIGHT_WATER, r.x), FROSTLIGHT_WATER);
-    ctx.fillStyle = rockMain;
+  const pebTones = [
+    mulLight('#4F667E', 0.45 + 0.55 * palette.light),
+    mulLight('#6D869E', 0.45 + 0.55 * palette.light),
+    mulLight('#8DA6BC', 0.45 + 0.55 * palette.light),
+  ];
+  for (let b = 0; b < 3; b++) {
+    ctx.fillStyle = pebTones[b];
     ctx.beginPath();
-    ctx.ellipse(r.x, fy, r.rx, r.ry, 0, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = rockHi;
-    ctx.beginPath();
-    ctx.ellipse(r.x - 2, fy - r.ry * 0.45, r.rx * 0.6, r.ry * 0.3, 0, 0, Math.PI * 2);
+    for (const pb of FROST_PEBBLES) {
+      if (pb.tone !== b) continue;
+      const py = depthToStageY(floorDepthAt(FROSTLIGHT_WATER, pb.x), FROSTLIGHT_WATER) + 3;
+      ctx.moveTo(pb.x + pb.rx, py);
+      ctx.ellipse(pb.x, py, pb.rx, pb.ry, 0, 0, Math.PI * 2);
+    }
     ctx.fill();
   }
 
-  // 4. Sparse dark underwater weeds (#2F4F4A)
+  const rockShade = mulLight('#4E677D', 0.45 + 0.55 * palette.light);
+  const rockMain = mulLight('#7D97AB', 0.45 + 0.55 * palette.light);
+  const rockHi = mulLight('#C8DCEB', 0.45 + 0.55 * palette.light);
+  for (const r of PALE_ROCKS) {
+    const fy = depthToStageY(floorDepthAt(FROSTLIGHT_WATER, r.x), FROSTLIGHT_WATER);
+    ctx.fillStyle = rgba('#0A1626', 0.36);
+    ctx.beginPath();
+    ctx.ellipse(r.x + 2, fy + 2, r.rx * 1.08, r.ry * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = rockMain;
+    ctx.beginPath();
+    ctx.moveTo(r.x - r.rx, fy + 1);
+    ctx.lineTo(r.x - r.rx * 0.55, fy - r.ry * 0.92);
+    ctx.lineTo(r.x + r.rx * 0.25, fy - r.ry);
+    ctx.lineTo(r.x + r.rx, fy + 1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = rockShade;
+    ctx.beginPath();
+    ctx.moveTo(r.x + r.rx * 0.15, fy - r.ry * 0.98);
+    ctx.lineTo(r.x + r.rx, fy + 1);
+    ctx.lineTo(r.x - r.rx * 0.1, fy + 1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = rgba(rockHi, 0.85);
+    ctx.beginPath();
+    ctx.moveTo(r.x - r.rx * 0.88, fy - r.ry * 0.12);
+    ctx.lineTo(r.x - r.rx * 0.52, fy - r.ry * 0.90);
+    ctx.lineTo(r.x + r.rx * 0.22, fy - r.ry * 0.95);
+    ctx.lineTo(r.x - r.rx * 0.15, fy - r.ry * 0.35);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawUnderwater(ctx, palette, _weatherId, aurLevel, animTime) {
+  // Sparse dark underwater weeds (#2F4F4A)
   const weedCol = mulLight('#2F4F4A', 0.5 + 0.5 * palette.light);
   ctx.strokeStyle = rgba(weedCol, 0.85);
   ctx.lineWidth = 2.2;
@@ -305,14 +526,16 @@ function drawUnderwater(ctx, palette, weatherId, aurLevel, animTime) {
 }
 
 function drawIceSlab(ctx, palette) {
-  const cTop = palette.isNight ? '#6F8FB8' : '#DCEEFA';
-  const cBot = palette.isNight ? '#3F5F88' : '#A9CDE6';
-  const rimCol = palette.isNight ? '#8AAFD4' : '#CFE6F5';
-  const crackCol = palette.isNight ? '#5C7CA6' : '#7FA6C8';
+  const cTop = palette.isNight ? '#82A6CE' : '#E3F2FC';
+  const cMid = palette.isNight ? '#5C82AE' : '#C3DDF2';
+  const cBot = palette.isNight ? '#355680' : '#96BFDF';
+  const rimCol = palette.isNight ? '#9DC0E6' : '#DCEEF9';
+  const crackCol = palette.isNight ? '#7098C6' : '#7FA6C8';
 
   // Main ice slab broken at the three 36 px holes
   const slabGrad = ctx.createLinearGradient(0, ICE_TOP, 0, ICE_BOTTOM);
   slabGrad.addColorStop(0, cTop);
+  slabGrad.addColorStop(0.38, cMid);
   slabGrad.addColorStop(1, cBot);
   ctx.fillStyle = slabGrad;
 
@@ -325,76 +548,104 @@ function drawIceSlab(ctx, palette) {
   }
   ctx.fillRect(cursor, ICE_TOP, STAGE_WIDTH - cursor, ICE_BOTTOM - ICE_TOP);
 
-  // Dark water visible through each 36 px ice hole + shaved-ice rim & heap
+  // Subtle crystalline diagonal refraction facets inside solid ice spans
+  for (let sx = 12; sx < STAGE_WIDTH - 24; sx += 44) {
+    if (HOLES.some((h) => Math.abs(sx + 18 - h.x) < 28)) continue;
+    ctx.fillStyle = sx % 88 === 12 ? 'rgba(218, 240, 255, 0.14)' : 'rgba(28, 56, 94, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(sx, ICE_TOP + 2);
+    ctx.lineTo(sx + 28, ICE_TOP + 2);
+    ctx.lineTo(sx + 14, ICE_BOTTOM - 2);
+    ctx.lineTo(sx - 8, ICE_BOTTOM - 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Open carved ice holes cutting cleanly through the 3D ice slab so light & teal water shine through
   for (const h of HOLES) {
     const leftEdge = h.x - h.widthPx * 0.5;
     const rightEdge = h.x + h.widthPx * 0.5;
 
-    ctx.fillStyle = '#0A1F3F';
-    ctx.fillRect(leftEdge, ICE_TOP, h.widthPx, ICE_BOTTOM - ICE_TOP);
+    // Beveled translucent icy inner wall rims flanking the open water channel
+    const wallGrad = ctx.createLinearGradient(0, ICE_TOP, 0, ICE_BOTTOM);
+    wallGrad.addColorStop(0, palette.isNight ? '#5C82AE' : '#CBE5F7');
+    wallGrad.addColorStop(1, palette.isNight ? '#2B4A70' : '#85B3D6');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(leftEdge - 3, ICE_TOP + 2, 3, ICE_BOTTOM - ICE_TOP - 2);
+    ctx.fillRect(rightEdge, ICE_TOP + 2, 3, ICE_BOTTOM - ICE_TOP - 2);
 
-    // Subtle shimmering water surface inside the hole
-    ctx.fillStyle = rgba('#CFE6F5', palette.isNight ? 0.22 : 0.35);
-    ctx.fillRect(leftEdge + 2, ICE_TOP + 3, h.widthPx - 4, 2);
-
-    // Crisp rim around the hole
-    ctx.strokeStyle = rimCol;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(rimCol, 0.85);
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(leftEdge, ICE_TOP);
+    ctx.moveTo(leftEdge, ICE_TOP + 2);
     ctx.lineTo(leftEdge, ICE_BOTTOM);
-    ctx.moveTo(rightEdge, ICE_TOP);
+    ctx.moveTo(rightEdge, ICE_TOP + 2);
     ctx.lineTo(rightEdge, ICE_BOTTOM);
     ctx.stroke();
 
-    // Small shaved ice heap beside right rim of each hole
-    ctx.fillStyle = palette.isNight ? '#9AB8D8' : '#EEF6FC';
+    // Dark recessed surface oval sitting cleanly on top of the ice hole + shaved snow collar
+    ctx.fillStyle = palette.isNight ? '#0B2240' : '#18446E';
     ctx.beginPath();
-    ctx.ellipse(rightEdge + 11, ICE_TOP, 11, 3.5, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(h.x, ICE_TOP + 1.2, h.widthPx * 0.56, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(rimCol, 0.9);
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.fillStyle = palette.isNight ? '#B2CCE8' : '#F4F9FE';
+    ctx.beginPath();
+    ctx.ellipse(rightEdge + 11, ICE_TOP, 11, 3.0, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(leftEdge - 8, ICE_TOP, 7, 2.2, 0, Math.PI, Math.PI * 2);
     ctx.fill();
   }
 
-  // 1 px top highlight at 60% along solid spans
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.60)';
+  // Crisp snow-to-ice bevel ridge along top edge
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.70)';
   cursor = 0;
   for (const h of HOLES) {
     const leftEdge = h.x - h.widthPx * 0.5;
-    ctx.fillRect(cursor, ICE_TOP, leftEdge - cursor, 1.2);
+    ctx.fillRect(cursor, ICE_TOP, leftEdge - cursor, 1.5);
     cursor = h.x + h.widthPx * 0.5;
   }
-  ctx.fillRect(cursor, ICE_TOP, STAGE_WIDTH - cursor, 1.2);
+  ctx.fillRect(cursor, ICE_TOP, STAGE_WIDTH - cursor, 1.5);
 
-  // Patches of snow dusting on top left and near shore
-  ctx.fillStyle = palette.isNight ? 'rgba(195, 218, 244, 0.45)' : 'rgba(244, 249, 255, 0.85)';
-  for (const [dx, dw] of [[8, 210], [390, 90], [630, 80], [860, 86]]) {
+  // Soft snowdrift pillows perched along the frozen top edge
+  ctx.fillStyle = palette.isNight ? 'rgba(205, 224, 248, 0.52)' : 'rgba(246, 251, 255, 0.90)';
+  for (const [dx, dw] of [[6, 215], [240, 62], [385, 110], [625, 105], [855, 96]]) {
     ctx.beginPath();
-    ctx.ellipse(dx + dw * 0.5, ICE_TOP, dw * 0.5, 2.5, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(dx + dw * 0.5, ICE_TOP, dw * 0.5, 3.2, 0, Math.PI, Math.PI * 2);
     ctx.fill();
   }
 
-  // 10 thin branching cracks (#7FA6C8 at 60%)
-  ctx.strokeStyle = rgba(crackCol, 0.6);
+  // Branching fracture lines with bright internal edge glint
   ctx.lineWidth = 1.1;
   for (const c of CRACKS) {
+    ctx.strokeStyle = rgba(crackCol, 0.68);
     ctx.beginPath();
     ctx.moveTo(c.x0, c.y0);
     ctx.lineTo(c.x1, c.y1);
     ctx.moveTo(c.bx, c.by);
     ctx.lineTo(c.x2, c.y2);
     ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(230, 246, 255, 0.42)';
+    ctx.beginPath();
+    ctx.moveTo(c.x0 + 1, c.y0);
+    ctx.lineTo(c.x1 + 1, c.y1);
+    ctx.stroke();
   }
 
-  // Translucent bottom edge (#8FC0E0 at 50%) & hanging icicles (4-12 px)
-  ctx.fillStyle = 'rgba(143, 192, 224, 0.5)';
+  // Translucent cyan lower shelf edge & hanging icicles
+  ctx.fillStyle = 'rgba(155, 206, 238, 0.58)';
   cursor = 0;
   for (const h of HOLES) {
     const leftEdge = h.x - h.widthPx * 0.5;
-    ctx.fillRect(cursor, ICE_BOTTOM - 2, leftEdge - cursor, 3);
+    ctx.fillRect(cursor, ICE_BOTTOM - 2, leftEdge - cursor, 3.2);
     cursor = h.x + h.widthPx * 0.5;
   }
-  ctx.fillRect(cursor, ICE_BOTTOM - 2, STAGE_WIDTH - cursor, 3);
+  ctx.fillRect(cursor, ICE_BOTTOM - 2, STAGE_WIDTH - cursor, 3.2);
 
-  ctx.fillStyle = palette.isNight ? 'rgba(140, 182, 220, 0.7)' : 'rgba(205, 232, 248, 0.85)';
+  ctx.fillStyle = palette.isNight ? 'rgba(156, 198, 236, 0.78)' : 'rgba(214, 238, 252, 0.88)';
   for (const ic of ICICLES) {
     ctx.beginPath();
     ctx.moveTo(ic.x - ic.w * 0.5, ICE_BOTTOM);
@@ -405,54 +656,79 @@ function drawIceSlab(ctx, palette) {
   }
 }
 
-function drawForegroundHutAndBucket(ctx, palette, animTime) {
+let frostHutStaticCache = { key: '', canvas: null };
+
+function paintStaticHutAndBucket(ctx, palette) {
   const cScale = 0.55 + 0.45 * palette.light;
-  const wallCol = mulLight('#6B4A35', cScale);
-  const wallShade = shadeHex(wallCol, 0.25);
+  const wallCol = mulLight('#76513A', cScale);
+  const wallLit = mulLight('#8E6449', cScale);
+  const wallShade = shadeHex(wallCol, 0.28);
   const roofCol = mulLight('#4A3226', cScale);
-  const roofSnow = palette.isNight ? '#A8C2DF' : '#EDF5FC';
+  const roofSnow = palette.isNight ? '#BCD3EC' : '#F2F7FC';
 
-  // 1. Ice hut at x 20..110 resting firmly on ICE_TOP (y 266)
-  // Chimney behind roof
-  ctx.fillStyle = mulLight('#553A2B', cScale);
-  ctx.fillRect(82, 168, 12, 32);
+  // Stone/iron chimney behind roof
+  ctx.fillStyle = mulLight('#4B372D', cScale);
+  ctx.strokeStyle = rgba('#181412', 0.65);
+  ctx.lineWidth = 1;
+  ctx.fillRect(82, 164, 12, 34);
+  ctx.strokeRect(82, 164, 12, 34);
+  ctx.fillStyle = roofSnow;
+  ctx.fillRect(81, 162, 14, 3);
 
-  // Rising grey chimney smoke puffs
-  ctx.fillStyle = 'rgba(215, 224, 234, 0.20)';
-  for (let i = 0; i < 4; i++) {
-    const prog = ((animTime * 0.22 + i * 0.25) % 1);
-    const sx = 88 + Math.sin(prog * Math.PI * 2 + i) * 7 + prog * 18;
-    const sy = 164 - prog * 54;
-    const sr = 4 + prog * 10;
-    ctx.beginPath();
-    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Wooden cabin walls
+  // Horizontal round timber logs with notched corner ends
   ctx.fillStyle = wallCol;
   ctx.fillRect(20, 200, 90, 66);
-  ctx.fillStyle = wallShade;
-  for (let py = 212; py < 266; py += 11) {
-    ctx.fillRect(20, py, 90, 1.5);
+  for (let py = 200; py < 264; py += 9) {
+    ctx.fillStyle = py % 18 === 200 ? wallCol : wallLit;
+    ctx.fillRect(20, py, 90, 8);
+    ctx.fillStyle = wallShade;
+    ctx.fillRect(20, py + 7.5, 90, 1.5);
+    // Corner log ends jutting slightly past left & right wall edges
+    ctx.fillStyle = mulLight('#9B7152', cScale);
+    ctx.beginPath();
+    ctx.arc(20, py + 4, 3.6, 0, Math.PI * 2);
+    ctx.arc(110, py + 4, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba('#2A1B12', 0.65);
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
   }
-  ctx.fillStyle = wallShade;
-  ctx.fillRect(92, 200, 18, 66);
+  // Right wall corner depth shadow
+  ctx.fillStyle = rgba(wallShade, 0.65);
+  ctx.fillRect(94, 200, 16, 66);
 
-  // Door frame & warm window
-  ctx.fillStyle = mulLight('#4D3424', cScale);
-  ctx.fillRect(30, 214, 24, 52);
-  ctx.fillStyle = mulLight('#C9A04A', cScale);
+  // Plank timber door with iron hinges, snow sill, and brass latch
+  ctx.fillStyle = mulLight('#4B3222', cScale);
+  ctx.strokeStyle = rgba('#22150D', 0.78);
+  ctx.lineWidth = 1.2;
+  ctx.fillRect(29, 214, 24, 52);
+  ctx.strokeRect(29, 214, 24, 52);
+  ctx.strokeStyle = rgba('#22150D', 0.45);
+  for (const dx of [35, 41, 47]) {
+    ctx.beginPath();
+    ctx.moveTo(dx, 215);
+    ctx.lineTo(dx, 265);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#332C28';
+  ctx.fillRect(29, 225, 9, 2.2);
+  ctx.fillRect(29, 250, 9, 2.2);
+  ctx.fillStyle = mulLight('#D9AE4E', cScale);
   ctx.beginPath();
-  ctx.arc(49, 242, 2, 0, Math.PI * 2);
+  ctx.arc(48, 242, 2.2, 0, Math.PI * 2);
   ctx.fill();
 
+  // Warm glowing cabin window + golden snow spill at night
   const wx = 66;
   const wy = 216;
-  ctx.fillStyle = '#FFB75E';
+  const wg = ctx.createRadialGradient(wx + 11, wy + 10, 2, wx + 11, wy + 10, 16);
+  wg.addColorStop(0, '#FFF5C4');
+  wg.addColorStop(0.65, '#FFB852');
+  wg.addColorStop(1, '#E07D26');
+  ctx.fillStyle = wg;
   ctx.fillRect(wx, wy, 22, 20);
   ctx.strokeStyle = wallShade;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.strokeRect(wx, wy, 22, 20);
   ctx.beginPath();
   ctx.moveTo(wx + 11, wy);
@@ -464,57 +740,122 @@ function drawForegroundHutAndBucket(ctx, palette, animTime) {
   if (palette.isNight) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(wx + 11, wy + 10, 4, wx + 11, wy + 10, 60);
-    g.addColorStop(0, 'rgba(255, 183, 94, 0.50)');
+    const g = ctx.createRadialGradient(wx + 11, wy + 10, 4, wx + 11, wy + 10, 74);
+    g.addColorStop(0, 'rgba(255, 192, 98, 0.56)');
+    g.addColorStop(0.45, 'rgba(255, 162, 68, 0.20)');
     g.addColorStop(1, 'rgba(255, 183, 94, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(wx + 11, wy + 10, 60, 0, Math.PI * 2);
+    ctx.arc(wx + 11, wy + 10, 74, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // Warm golden glow spill resting on the snowbank & ice right below the window
+    ctx.fillStyle = 'rgba(255, 194, 102, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(wx + 11, ICE_TOP, 30, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Pitched roof + snow cap
+  // Pitched roof + thick snow cap + tiny eaves icicles
   ctx.fillStyle = roofCol;
   ctx.beginPath();
-  ctx.moveTo(14, 202);
-  ctx.lineTo(65, 174);
-  ctx.lineTo(116, 202);
+  ctx.moveTo(12, 203);
+  ctx.lineTo(65, 171);
+  ctx.lineTo(118, 203);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = roofSnow;
   ctx.beginPath();
-  ctx.moveTo(14, 201);
-  ctx.lineTo(65, 172);
-  ctx.lineTo(116, 201);
-  ctx.lineTo(110, 204);
-  ctx.lineTo(65, 179);
-  ctx.lineTo(20, 204);
+  ctx.moveTo(11, 201);
+  ctx.quadraticCurveTo(38, 184, 65, 169);
+  ctx.quadraticCurveTo(92, 184, 119, 201);
+  ctx.lineTo(112, 206);
+  ctx.quadraticCurveTo(88, 191, 65, 179);
+  ctx.quadraticCurveTo(42, 191, 18, 206);
   ctx.closePath();
   ctx.fill();
 
-  // 2. Upturned bucket for Wren at x 150 (seat top y 244, base on ice y 266)
-  const bucketCol = mulLight('#5A6E8A', cScale);
-  const rimCol = mulLight('#8FA5C8', cScale);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  // Eaves icicles along roof overhang
+  ctx.fillStyle = rgba(roofSnow, 0.85);
+  for (const [ix, ilen] of [[20, 6], [30, 4], [98, 5], [108, 7]]) {
+    ctx.beginPath();
+    ctx.moveTo(ix - 2, 204);
+    ctx.lineTo(ix + 2, 204);
+    ctx.lineTo(ix, 204 + ilen);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 2. Upturned ribbed ice-fishing bucket for Wren at x 150 (seat top y 244, base on ice y 266)
+  const bucketCol = mulLight('#556B88', cScale);
+  const rimCol = mulLight('#9DB4D4', cScale);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
   ctx.beginPath();
-  ctx.ellipse(150, ICE_TOP + 1, 15, 3.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(150, ICE_TOP + 1, 16, 3.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = bucketCol;
+  ctx.strokeStyle = rgba('#182433', 0.72);
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(138, 244);
   ctx.lineTo(162, 244);
-  ctx.lineTo(164, ICE_TOP);
-  ctx.lineTo(136, ICE_TOP);
+  ctx.lineTo(164.5, ICE_TOP);
+  ctx.lineTo(135.5, ICE_TOP);
   ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = shadeHex(bucketCol, 0.28);
+  ctx.fillRect(154, 247, 8.5, ICE_TOP - 247);
+  // Metal ribs & hanging wire bail handle
+  ctx.strokeStyle = rgba(rimCol, 0.72);
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(137, 253);
+  ctx.lineTo(163, 253);
+  ctx.moveTo(136.2, 259);
+  ctx.lineTo(163.8, 259);
+  ctx.stroke();
 
   ctx.fillStyle = rimCol;
-  ctx.fillRect(136, 243, 28, 4);
-  ctx.fillStyle = shadeHex(bucketCol, 0.28);
-  ctx.fillRect(154, 247, 8, ICE_TOP - 247);
+  ctx.fillRect(135.5, 243, 29, 4.2);
+  ctx.strokeRect(135.5, 243, 29, 4.2);
+  ctx.strokeStyle = rimCol;
+  ctx.beginPath();
+  ctx.arc(150, 248, 12, 0.25, Math.PI - 0.25);
+  ctx.stroke();
+}
+
+function drawForegroundHutAndBucket(ctx, palette, animTime) {
+  const staticKey = `${palette.light.toFixed(2)}|${palette.isNight}`;
+  if (typeof document !== 'undefined') {
+    if (frostHutStaticCache.key !== staticKey || !frostHutStaticCache.canvas) {
+      const c = document.createElement('canvas');
+      c.width = 210;
+      c.height = 290;
+      paintStaticHutAndBucket(c.getContext('2d'), palette);
+      frostHutStaticCache = { key: staticKey, canvas: c };
+    }
+    ctx.drawImage(frostHutStaticCache.canvas, 0, 0);
+  } else {
+    paintStaticHutAndBucket(ctx, palette);
+  }
+
+  // Rising curling chimney smoke puffs (animated per frame)
+  ctx.fillStyle = 'rgba(220, 230, 242, 0.24)';
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const prog = ((animTime * 0.22 + i * 0.20) % 1);
+    const sx = 88 + Math.sin(prog * Math.PI * 2 + i) * 7 + prog * 20;
+    const sy = 158 - prog * 56;
+    const sr = 3.8 + prog * 10;
+    ctx.moveTo(sx + sr, sy);
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+  }
+  ctx.fill();
 }
 
 /**
@@ -527,7 +868,8 @@ export function drawFrostlightLandscape(pass, ctx, palette, weatherId = 'clear',
   else if (pass === 'underIceBand') {
     ctx.fillStyle = palette.isNight ? 'rgba(65, 95, 140, 0.22)' : 'rgba(180, 222, 245, 0.25)';
     ctx.fillRect(0, ICE_BOTTOM, STAGE_WIDTH, 22);
-  } else if (pass === 'underwater') drawUnderwater(ctx, palette, weatherId, aurLevel, animTime);
+  } else if (pass === 'underwaterStatic') paintFrostlightUnderwaterStatic(ctx, palette, weatherId);
+  else if (pass === 'underwater') drawUnderwater(ctx, palette, weatherId, aurLevel, animTime);
   else if (pass === 'iceSlab') drawIceSlab(ctx, palette);
   else if (pass === 'foreground') drawForegroundHutAndBucket(ctx, palette, animTime);
 }

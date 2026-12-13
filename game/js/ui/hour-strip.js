@@ -64,6 +64,16 @@ export function renderHourStrip(containerEl, { minute, oddsCtx, bestPeriodCache 
   }
   const best = bestPeriodCache?.data || { bestIds: ['dusk'], bestLabel: 'DUSK' };
 
+  const stripKey = `${cacheKey}|${currentPeriod}`;
+  if (containerEl.__stripKey === stripKey) {
+    const marker = containerEl.querySelector('.hour-marker');
+    if (marker) {
+      marker.style.left = `${pct.toFixed(1)}%`;
+      return;
+    }
+  }
+  containerEl.__stripKey = stripKey;
+
   const labelsHtml = PERIODS.map((p) => {
     const isCurrent = p.id === currentPeriod;
     const isBest = best.bestIds.includes(p.id);

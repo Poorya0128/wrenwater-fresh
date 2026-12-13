@@ -13,7 +13,11 @@ const CLOUD_COUNTS = {
   snow: 7,
 };
 
+const cloudListCache = new Map();
+
 function buildClouds(weatherId, layer, auroraOn) {
+  const key = `${weatherId}|${layer}|${auroraOn ? 1 : 0}`;
+  if (cloudListCache.has(key)) return cloudListCache.get(key);
   const total = auroraOn && weatherId === 'snow' ? 3 : (CLOUD_COUNTS[weatherId] ?? 5);
   const count = layer === 'far' ? Math.max(2, Math.ceil(total * 0.45)) : Math.max(2, Math.floor(total * 0.55) + 1);
   const rng = createRandom(hashSeed('clouds-v2', weatherId, layer));
@@ -38,8 +42,9 @@ function buildClouds(weatherId, layer, auroraOn) {
         ry,
       });
     }
-    list.push({ cx, cy, puffs });
+    list.push({ cx, cy, puffs, scale });
   }
+  cloudListCache.set(key, list);
   return list;
 }
 
@@ -109,24 +114,21 @@ export function drawCloudLayer(ctx, palette, weatherId, layer, animTime, auroraO
     ctx.fillStyle = shadeGrad;
     ctx.fill();
 
-    // Soft glowing edge nearest the sun/moon
+    // Soft glowing edge nearest the sun/moon (direct unclipped ellipses without per-cloud gradient allocation)
     const towardRight = lightX >= x;
-    ctx.save();
-    ctx.clip();
-    const rimGrad = ctx.createRadialGradient(
-      x + (towardRight ? 36 : -36),
-      y + 8,
-      4,
-      x + (towardRight ? 18 : -18),
-      y + 4,
-      110,
-    );
-    rimGrad.addColorStop(0, rgba(palette.rim, 0.5));
-    rimGrad.addColorStop(0.6, rgba(palette.glow, 0.14));
-    rimGrad.addColorStop(1, rgba(palette.glow, 0));
-    ctx.fillStyle = rimGrad;
-    ctx.fillRect(x - 140, y - 40, 280, 75);
-    ctx.restore();
+    const sc = cloud.scale || 1;
+    const rxRim = 48 * sc;
+    const ryRim = 11 * sc;
+    const cxRim = x + (towardRight ? 24 : -24) * sc;
+    const cyRim = y + 5 * sc;
+    ctx.fillStyle = rgba(palette.rim, 0.16);
+    ctx.beginPath();
+    ctx.ellipse(cxRim, cyRim, rxRim, ryRim, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(palette.rim, 0.20);
+    ctx.beginPath();
+    ctx.ellipse(cxRim + (towardRight ? 6 : -6) * sc, cyRim + 2 * sc, rxRim * 0.56, ryRim * 0.56, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();

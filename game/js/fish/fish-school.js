@@ -4,7 +4,57 @@ import { clamp } from '../core/math-kit.js';
 import { periodAt } from '../core/game-clock.js';
 import { depthToStageY, floorDepthAt, waterById, WY } from '../data/waters.js';
 import { speciesForWater } from '../data/species-roster.js';
-import { drawFish, drawnFishLength, clampFishInWater } from './fish-painter.js';
+import { drawFish, drawnFishLength, fishBoundingBox, clampFishInWater } from './fish-painter.js';
+
+const ambientSpriteCache = new Map();
+
+function getAmbientSprite(fish, cad, palette, aurora, budget) {
+  const phaseIdx = ((Math.floor((fish.phase / (Math.PI * 2)) * 4) % 4) + 4) % 4;
+  const lightB = Math.round((palette?.light ?? 1) * 10);
+  const nightB = palette?.isNight ? 1 : 0;
+  const aurB = aurora ? 1 : 0;
+  const baseKey = `${fish.species.id}|${Math.round(fish.L)}|${lightB}|${nightB}|${aurB}`;
+  const key = `${baseKey}|${phaseIdx}`;
+  const hit = ambientSpriteCache.get(key);
+  if (hit) return hit;
+
+  // Throttle cache warm-up bursts (<= 2 sprites baked per frame) by falling back to any already-baked phase
+  if (budget && budget.built >= 2) {
+    for (let p = 0; p < 4; p++) {
+      const alt = ambientSpriteCache.get(`${baseKey}|${p}`);
+      if (alt) return alt;
+    }
+  }
+  if (budget) budget.built++;
+
+  const bb = fishBoundingBox(fish.species, fish.L);
+  const pad = 6;
+  const w = Math.max(4, Math.ceil(bb.width + pad * 2));
+  const h = Math.max(4, Math.ceil(bb.height + pad * 2));
+  const ox = bb.left - pad;
+  const oy = bb.top - pad;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const sCtx = canvas.getContext('2d');
+  sCtx.translate(-ox, -oy);
+  drawFish(sCtx, {
+    species: fish.species,
+    L: fish.L,
+    dir: 1,
+    phase: (phaseIdx / 4) * Math.PI * 2,
+    bendAmp: cad.bend,
+    palette,
+    animTime: 0,
+    depthFrac: 0,
+    aurora,
+  });
+
+  if (ambientSpriteCache.size > 160) ambientSpriteCache.clear();
+  const entry = { canvas, ox, oy };
+  ambientSpriteCache.set(key, entry);
+  return entry;
+}
 
 /**
  * Creates 6–10 ambient fish appropriate for the water, period, and aurora state.
@@ -136,6 +186,7 @@ export function stepFishSchool(school, water, dt, random) {
  * Draws the ambient fish school in the underwater pass.
  */
 export function drawFishSchool(ctx, school, water, palette, animTime, aurora = false) {
+  const budget = { built: 0 };
   for (const fish of school) {
     const pos = clampFishInWater(fish.x, fish.y, fish.species, fish.L, water);
     const depthFrac = clamp((pos.y - WY) / 360, 0, 1);
@@ -147,18 +198,24 @@ export function drawFishSchool(ctx, school, water, palette, animTime, aurora = f
     ctx.save();
     ctx.globalAlpha = fish.fadeIn * 0.92;
     ctx.translate(pos.x, pos.y);
-    ctx.scale(turnSquashX, 1);
-    drawFish(ctx, {
-      species: fish.species,
-      L: fish.L,
-      dir: fish.dir,
-      phase: fish.phase,
-      bendAmp: cad.bend,
-      palette,
-      animTime,
-      depthFrac,
-      aurora,
-    });
+    if (typeof document !== 'undefined') {
+      const spr = getAmbientSprite(fish, cad, palette, aurora, budget);
+      ctx.scale(fish.dir * turnSquashX, 1);
+      ctx.drawImage(spr.canvas, spr.ox, spr.oy);
+    } else {
+      ctx.scale(turnSquashX, 1);
+      drawFish(ctx, {
+        species: fish.species,
+        L: fish.L,
+        dir: fish.dir,
+        phase: fish.phase,
+        bendAmp: cad.bend,
+        palette,
+        animTime,
+        depthFrac,
+        aurora,
+      });
+    }
     ctx.restore();
   }
 }

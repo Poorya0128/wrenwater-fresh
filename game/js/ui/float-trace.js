@@ -12,6 +12,10 @@ const WINDOW_SEC = 5.0;
  */
 export function drawFloatTrace(canvas, { trace = [], traceWindow = null, bite = null, elapsed = 0 } = {}) {
   if (!canvas) return;
+  const lastPt = trace.length > 0 ? trace[trace.length - 1] : null;
+  const sig = `${trace.length}|${lastPt ? `${lastPt.t.toFixed(2)},${lastPt.downPx.toFixed(1)}` : ''}|${bite?.phase || ''}|${bite?.t ? bite.t.toFixed(2) : ''}|${traceWindow?.strikeT ?? ''}|${traceWindow?.takeStart ?? ''}`;
+  if (canvas.__lastTraceSig === sig) return;
+  canvas.__lastTraceSig = sig;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 

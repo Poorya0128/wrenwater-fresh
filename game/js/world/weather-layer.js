@@ -182,7 +182,7 @@ export function drawWeatherLayer(ctx, {
   // Snowflakes (Frostlight snow & storm)
   if (weatherId === 'snow' || (waterId === 'frostlight' && weatherId === 'storm')) {
     const isStorm = weatherId === 'storm';
-    const baseCount = isStorm ? (photo ? 160 : 260) : (photo ? 105 : 160);
+    const baseCount = isStorm ? (photo ? 160 : 200) : (photo ? 105 : 120);
     const count = Math.round(baseCount * rmScale);
     const windSpeed = isStorm ? 95 : 12;
 
@@ -193,8 +193,12 @@ export function drawWeatherLayer(ctx, {
       const y = (f.y0 + t * f.speed * (isStorm ? 1.8 : 1.0)) % (WY + 6);
       const drift = Math.sin(t * f.swayFreq + f.phase) * f.swayAmp + t * windSpeed * windSide;
       const x = ((f.x0 + drift) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
-      ctx.moveTo(x + f.r, y);
-      ctx.arc(x, y, f.r, 0, Math.PI * 2);
+      if (f.r < 1.9) {
+        ctx.rect(x - f.r, y - f.r, f.r * 2, f.r * 2);
+      } else {
+        ctx.moveTo(x + f.r, y);
+        ctx.arc(x, y, f.r, 0, Math.PI * 2);
+      }
     }
     ctx.fill();
   }

@@ -54,8 +54,10 @@ export function createSceneComposer() {
           ? 2.0
           : 1.0;
 
-    const palSig = `${palette.upper}|${palette.horizon}|${palette.haze}|${palette.water.deep}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}|${Math.round((palette.celestial?.lightX ?? 480) / 20)}`;
+    const palSig = `${palette.upper}|${palette.horizon}|${palette.haze}|${palette.water.deep}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}|${Math.round((palette.celestial?.lightX ?? 480) / 160)}`;
+    const palSigStatic = `${palette.water.deep}|${palette.water.floorTop}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}`;
     const cacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig };
+    const staticCacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig: palSigStatic };
 
     ctx.save();
     ctx.beginPath();
@@ -105,22 +107,25 @@ export function createSceneComposer() {
       drawAurora(ctx, aurLevel, animTime, reduceMotion);
     }
 
-    // 8. Mid land layer (cached)
+    // 8. Mid land layer (cached; Frostlight folds static snowbanks into midLand to save a full-stage blit)
     const midCanvas = layerCache.getOrDraw('midLand', STAGE_WIDTH, WY + 4, cacheParams, (c) => {
-      if (water.id === 'willow') paintWillowMidLand(c, palette, weatherId);
-      else if (drawFrostlightLandscape) drawFrostlightLandscape('mid', c, palette, weatherId);
+      if (water.id === 'willow') {
+        paintWillowMidLand(c, palette, weatherId);
+      } else if (drawFrostlightLandscape) {
+        drawFrostlightLandscape('mid', c, palette, weatherId);
+        drawFrostlightLandscape('near', c, palette, weatherId, aurLevel, animTime);
+      }
     });
-    ctx.drawImage(midCanvas, 0, 0, STAGE_WIDTH, WY + 4);
+    if (water.id === 'frostlight') {
+      ctx.drawImage(midCanvas, 0, 110 * k, STAGE_WIDTH * k, (WY + 4 - 110) * k, 0, 110, STAGE_WIDTH, WY + 4 - 110);
+    } else {
+      ctx.drawImage(midCanvas, 0, 0, STAGE_WIDTH, WY + 4);
+    }
 
     // 9. Perspective lake surface shimmer & near land above water
     if (water.id === 'willow') {
       drawPerspectiveLakeShimmer(ctx, palette, water.id, animTime);
       drawWeepingWillows(ctx, palette, animTime, sway);
-    } else if (drawFrostlightLandscape) {
-      const snowCanvas = layerCache.getOrDraw('frostNear', STAGE_WIDTH, WY + 4, cacheParams, (c) => {
-        drawFrostlightLandscape('near', c, palette, weatherId, aurLevel, animTime);
-      });
-      ctx.drawImage(snowCanvas, 0, 0, STAGE_WIDTH, WY + 4);
     }
     ctx.restore();
 
@@ -131,11 +136,11 @@ export function createSceneComposer() {
     ctx.rect(0, uwTop, STAGE_WIDTH, STAGE_HEIGHT - uwTop);
     ctx.clip();
 
-    // 10. Water body gradient (cached)
-    const waterBodyCanvas = layerCache.getOrDraw('waterBody', STAGE_WIDTH, STAGE_HEIGHT, cacheParams, (c) => {
+    // 10. Water body gradient (cached 1px strip stretched smoothly across width — avoids 960x664 offscreen blit)
+    const waterBodyStrip = layerCache.getOrDraw('waterBodyStrip', 1, STAGE_HEIGHT, staticCacheParams, (c) => {
       drawWaterBody(c, palette, uwTop);
     });
-    ctx.drawImage(waterBodyCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+    ctx.drawImage(waterBodyStrip, 0, uwTop, 1, STAGE_HEIGHT - uwTop, 0, uwTop, STAGE_WIDTH, STAGE_HEIGHT - uwTop);
 
     // 11. Light shafts
     drawLightShafts(ctx, palette, water, weatherId, animTime);
@@ -143,18 +148,20 @@ export function createSceneComposer() {
     // 12. Caustic shimmer
     drawCaustics(ctx, palette, water, animTime);
 
-    // 13. Lakebed and pebbles (cached)
-    const lakebedCanvas = layerCache.getOrDraw('lakebed', STAGE_WIDTH, STAGE_HEIGHT, cacheParams, (c) => {
+    // 13. Lakebed, static boulders, pebbles & sunken boat (cached together into one sub-rect blit)
+    const lakebedCanvas = layerCache.getOrDraw('lakebed', STAGE_WIDTH, STAGE_HEIGHT, staticCacheParams, (c) => {
       drawLakebed(c, palette, water, floorDepthAt);
-    });
-    ctx.drawImage(lakebedCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-
-    // 14. Underwater plants and props (cached static boulders/rowboat + swaying plants)
-    if (water.id === 'willow') {
-      const uwStaticCanvas = layerCache.getOrDraw('uwStatic', STAGE_WIDTH, STAGE_HEIGHT, cacheParams, (c) => {
+      if (water.id === 'willow') {
         paintWillowUnderwaterStatic(c, palette);
-      });
-      ctx.drawImage(uwStaticCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+      } else if (drawFrostlightLandscape) {
+        drawFrostlightLandscape('underwaterStatic', c, palette, weatherId);
+      }
+    });
+    const bedH = STAGE_HEIGHT - uwTop;
+    ctx.drawImage(lakebedCanvas, 0, uwTop * k, STAGE_WIDTH * k, bedH * k, 0, uwTop, STAGE_WIDTH, bedH);
+
+    // 14. Animated underwater plants and plankton
+    if (water.id === 'willow') {
       drawWillowUnderwaterProps(ctx, palette, animTime, sway);
     } else if (drawFrostlightLandscape) {
       drawFrostlightLandscape('underwater', ctx, palette, weatherId, aurLevel, animTime);
@@ -166,11 +173,11 @@ export function createSceneComposer() {
     // 16. Motes and ambient bubbles
     drawMotesAndBubbles(ctx, palette, animTime, bubbles);
 
-    // 17. Depth haze (cached)
-    const hazeCanvas = layerCache.getOrDraw('depthHaze', STAGE_WIDTH, STAGE_HEIGHT, cacheParams, (c) => {
+    // 17. Depth haze (cached 1px strip stretched smoothly across width)
+    const hazeStrip = layerCache.getOrDraw('depthHazeStrip', 1, STAGE_HEIGHT, staticCacheParams, (c) => {
       drawDepthHaze(c, palette);
     });
-    ctx.drawImage(hazeCanvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+    ctx.drawImage(hazeStrip, 0, WY + 60, 1, STAGE_HEIGHT - (WY + 60), 0, WY + 60, STAGE_WIDTH, STAGE_HEIGHT - (WY + 60));
 
     // 18. Reflection band over top of water
     if (water.id !== 'frostlight') {
@@ -213,12 +220,12 @@ export function createSceneComposer() {
       ctx.restore();
     }
 
-    // 24. Frostlight ice slab and holes (cached)
+    // 24. Frostlight ice slab and holes (cached; tight vertical sub-rect blit)
     if (water.id === 'frostlight' && drawFrostlightLandscape) {
-      const iceCanvas = layerCache.getOrDraw('frostIce', STAGE_WIDTH, 320, cacheParams, (c) => {
+      const iceCanvas = layerCache.getOrDraw('frostIce', STAGE_WIDTH, 320, staticCacheParams, (c) => {
         drawFrostlightLandscape('iceSlab', c, palette, weatherId, aurLevel, animTime);
       });
-      ctx.drawImage(iceCanvas, 0, 0, STAGE_WIDTH, 320);
+      ctx.drawImage(iceCanvas, 0, 252 * k, STAGE_WIDTH * k, 64 * k, 0, 252, STAGE_WIDTH, 64);
     }
 
     // 25. Foreground: dock or ice hut, lantern, creel, Biscuit, Wren + rod

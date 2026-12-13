@@ -40,8 +40,12 @@ export function drawStars(ctx, palette, animTime, reduceMotion = false) {
       const twinkle = baseOsc + rangeScale * Math.sin(animTime * s.speed * speedScale + s.phase);
       const alpha = Math.min(1, palette.stars * s.baseAlpha * twinkle);
       if (alpha <= 0.12) continue;
-      ctx.moveTo(s.x + s.r, s.y);
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      if (s.r < 1.15) {
+        ctx.rect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+      } else {
+        ctx.moveTo(s.x + s.r, s.y);
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      }
     }
     ctx.globalAlpha = palette.stars * 0.85;
     ctx.fill();
@@ -147,9 +151,9 @@ export function drawCelestialBody(ctx, palette) {
 }
 
 const AURORA_CURTAINS = [
-  { color: '#5CFFB0', peakAlpha: 0.44, base: 138 },
-  { color: '#3FD6E0', peakAlpha: 0.34, base: 162 },
-  { color: '#9A7BFF', peakAlpha: 0.28, base: 186 },
+  { color: '#52FFB2', peakAlpha: 0.58, base: 108 },
+  { color: '#38E0F0', peakAlpha: 0.44, base: 128 },
+  { color: '#A57CFF', peakAlpha: 0.34, base: 148 },
 ];
 
 const auroraStripCache = new Map();
@@ -158,18 +162,33 @@ function getAuroraStrip(color) {
   if (auroraStripCache.has(color)) return auroraStripCache.get(color);
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = 1;
+  c.width = 48;
   c.height = 128;
   const sCtx = c.getContext('2d');
   const g = sCtx.createLinearGradient(0, 128, 0, 0);
   g.addColorStop(0, rgba(color, 0));
-  g.addColorStop(0.08, rgba(color, 1));
+  g.addColorStop(0.16, rgba(color, 1));
+  g.addColorStop(0.62, rgba(color, 0.45));
   g.addColorStop(1, rgba(color, 0));
   sCtx.fillStyle = g;
-  sCtx.fillRect(0, 0, 1, 128);
+  sCtx.fillRect(0, 0, 48, 128);
+
+  // Soft horizontal feathering so overlapping curtain plumes never create vertical strip seams
+  sCtx.globalCompositeOperation = 'destination-in';
+  const hg = sCtx.createLinearGradient(0, 0, 48, 0);
+  hg.addColorStop(0, 'rgba(255,255,255,0)');
+  hg.addColorStop(0.5, 'rgba(255,255,255,1)');
+  hg.addColorStop(1, 'rgba(255,255,255,0)');
+  sCtx.fillStyle = hg;
+  sCtx.fillRect(0, 0, 48, 128);
+
   auroraStripCache.set(color, c);
   return c;
 }
+
+let auroraBufCanvas = null;
+let auroraBufCtx = null;
+let auroraLastSig = '';
 
 /**
  * Draws the three rippling aurora curtains over the sky (Frostlight night, §3.6 step 5).
@@ -178,29 +197,48 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
   if (strength <= 0.01) return;
   const t = reduceMotion ? animTime * 0.5 : animTime;
 
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-
-  for (let k = 0; k < AURORA_CURTAINS.length; k++) {
-    const c = AURORA_CURTAINS[k];
-    const strip = getAuroraStrip(c.color);
-    for (let x = 0; x < STAGE_WIDTH; x += 16) {
-      const yb = c.base + 22 * Math.sin(0.006 * x + 1.7 * k + 0.05 * t) + 8 * Math.sin(0.017 * x - 0.11 * t);
-      const h = 115 + 25 * Math.sin(0.009 * x + k);
-      const topY = Math.max(10, yb - h);
-      const ripple = 0.55 + 0.45 * Math.sin(0.011 * x + 0.07 * t + k);
-      const stripAlpha = Math.min(0.45, c.peakAlpha * strength * ripple);
-      if (stripAlpha <= 0.01) continue;
-
-      if (strip) {
-        ctx.globalAlpha = stripAlpha;
-        ctx.drawImage(strip, x, topY, 16, yb - topY);
-      } else {
-        ctx.fillStyle = rgba(c.color, stripAlpha);
-        ctx.fillRect(x, topY, 16, yb - topY);
-      }
-    }
+  if (typeof document === 'undefined') return;
+  const bw = 240;
+  const bh = 48;
+  const aurH = 190;
+  if (!auroraBufCanvas) {
+    auroraBufCanvas = document.createElement('canvas');
+    auroraBufCanvas.width = bw;
+    auroraBufCanvas.height = bh;
+    auroraBufCtx = auroraBufCanvas.getContext('2d');
   }
 
+  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 15)}`;
+  if (sig !== auroraLastSig) {
+    auroraLastSig = sig;
+    const ac = auroraBufCtx;
+    ac.clearRect(0, 0, bw, bh);
+    ac.save();
+    ac.globalCompositeOperation = 'lighter';
+
+    for (let k = 0; k < AURORA_CURTAINS.length; k++) {
+      const c = AURORA_CURTAINS[k];
+      const strip = getAuroraStrip(c.color);
+      for (let bx = 0; bx < bw; bx += 8) {
+        const x = bx * 4;
+        const ybStage = c.base + 24 * Math.sin(0.0055 * x + 1.7 * k + 0.05 * t) + 10 * Math.sin(0.015 * x - 0.11 * t);
+        const hStage = 98 + 26 * Math.sin(0.009 * x + k);
+        const topYStage = Math.max(6, ybStage - hStage);
+        const ripple = 0.55 + 0.45 * Math.sin(0.011 * x + 0.07 * t + k);
+        const stripAlpha = Math.min(0.62, c.peakAlpha * strength * ripple);
+        if (stripAlpha <= 0.01 || !strip) continue;
+
+        const by = (ybStage / aurH) * bh;
+        const bTop = (topYStage / aurH) * bh;
+        ac.globalAlpha = stripAlpha;
+        ac.drawImage(strip, bx - 4, bTop, 16, Math.max(1, by - bTop));
+      }
+    }
+    ac.restore();
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(auroraBufCanvas, 0, 0, STAGE_WIDTH, aurH);
   ctx.restore();
 }
