@@ -5,16 +5,23 @@ import { STAGE_WIDTH, STAGE_HEIGHT } from '../data/waters.js';
 
 let grainCanvas = null;
 let grainPattern = null;
-let vignetteCanvas = null;
+let gradeVignetteCanvas = null;
+let gradeVignetteKey = '';
 
-function getVignetteCanvas() {
-  if (vignetteCanvas) return vignetteCanvas;
+function getGradeVignetteCanvas(gradeTint, gradeAlpha, grain) {
+  const key = `${gradeTint}|${Math.round(gradeAlpha * 100)}|${grain ? 1 : 0}`;
+  if (gradeVignetteCanvas && gradeVignetteKey === key) return gradeVignetteCanvas;
   const vw = 240;
   const vh = 166;
-  vignetteCanvas = document.createElement('canvas');
-  vignetteCanvas.width = vw;
-  vignetteCanvas.height = vh;
-  const ctx = vignetteCanvas.getContext('2d');
+  if (!gradeVignetteCanvas) {
+    gradeVignetteCanvas = document.createElement('canvas');
+    gradeVignetteCanvas.width = vw;
+    gradeVignetteCanvas.height = vh;
+  }
+  const ctx = gradeVignetteCanvas.getContext('2d');
+  ctx.clearRect(0, 0, vw, vh);
+  ctx.fillStyle = rgba(gradeTint, gradeAlpha * 0.65);
+  ctx.fillRect(0, 0, vw, vh);
   const cx = vw * 0.5;
   const cy = vh * 0.5;
   const halfDiag = Math.hypot(cx, cy);
@@ -23,7 +30,17 @@ function getVignetteCanvas() {
   vig.addColorStop(1, 'rgba(10, 8, 20, 0.42)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, vw, vh);
-  return vignetteCanvas;
+  if (grain) {
+    const gc = getGrainCanvas();
+    if (!grainPattern) grainPattern = ctx.createPattern(gc, 'repeat');
+    ctx.save();
+    ctx.globalAlpha = 0.025;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.restore();
+  }
+  gradeVignetteKey = key;
+  return gradeVignetteCanvas;
 }
 
 function getGrainCanvas() {
@@ -51,29 +68,6 @@ function getGrainCanvas() {
 /**
  * Applies grade tint, corner vignette, and optional film grain across the 960x664 stage.
  */
-export function drawPostGrade(ctx, palette, { grain = true, animTime = 0 } = {}) {
-  ctx.save();
-
-  // 1. Colour grade veil (fast alpha blend instead of full-stage floating-point soft-light)
-  ctx.fillStyle = rgba(palette.gradeTint, palette.gradeAlpha * 0.65);
-  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-
-  // 2. Corner vignette (pre-baked quarter-res upscaled smoothly)
-  ctx.drawImage(getVignetteCanvas(), 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-
-  // 3. Seeded subtle film grain (fast alpha blend over pre-baked grain tile)
-  if (grain) {
-    const gc = getGrainCanvas();
-    if (!grainPattern) grainPattern = ctx.createPattern(gc, 'repeat');
-    const ox = Math.floor((animTime * 47) % 128);
-    const oy = Math.floor((animTime * 31) % 128);
-    ctx.save();
-    ctx.globalAlpha = 0.025;
-    ctx.fillStyle = grainPattern;
-    ctx.translate(-ox, -oy);
-    ctx.fillRect(ox, oy, STAGE_WIDTH, STAGE_HEIGHT);
-    ctx.restore();
-  }
-
-  ctx.restore();
+export function drawPostGrade(ctx, palette, { grain = true } = {}) {
+  ctx.drawImage(getGradeVignetteCanvas(palette.gradeTint, palette.gradeAlpha, grain), 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
 }

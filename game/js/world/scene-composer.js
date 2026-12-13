@@ -11,6 +11,11 @@ import { drawWaterBody, drawLightShafts, drawCaustics, drawLakebed, drawMotesAnd
 import { paintWillowFarLand, paintWillowMidLand, drawWeepingWillows, paintWillowUnderwaterStatic, drawWillowUnderwaterProps, drawWillowSurfacePlants, drawWillowDockForeground, drawWillowLife } from './landscape-willow.js';
 import { drawPostGrade } from './post-grade.js';
 
+function qHex(hex) {
+  const n = parseInt(String(hex || '#000000').slice(1), 16);
+  return `${((n >> 16) & 0xf0).toString(16)},${((n >> 8) & 0xf0).toString(16)},${(n & 0xf0).toString(16)}`;
+}
+
 /**
  * Creates the stage composer that renders the 960x664 cross-section in §3.18 order.
  */
@@ -54,8 +59,10 @@ export function createSceneComposer() {
           ? 2.0
           : 1.0;
 
-    const palSig = `${palette.upper}|${palette.horizon}|${palette.haze}|${palette.water.deep}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}|${Math.round((palette.celestial?.lightX ?? 480) / 160)}`;
-    const palSigStatic = `${palette.water.deep}|${palette.water.floorTop}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}`;
+    const lightBucket = Math.round(palette.light * 20);
+    const aurBucket = Math.round(aurLevel * 5);
+    const palSig = `${qHex(palette.upper)}|${qHex(palette.horizon)}|${qHex(palette.haze)}|${lightBucket}|${aurBucket}|${Math.round((palette.celestial?.lightX ?? 480) / 160)}`;
+    const palSigStatic = `${qHex(palette.water.deep)}|${qHex(palette.water.floorTop)}|${lightBucket}|${aurBucket}`;
     const cacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig };
     const staticCacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig: palSigStatic };
 
@@ -79,9 +86,15 @@ export function createSceneComposer() {
     ctx.rect(0, 0, STAGE_WIDTH, WY + 2);
     ctx.clip();
 
-    // 1. Sky gradient (cached)
-    const skyCanvas = layerCache.getOrDraw('sky', STAGE_WIDTH, WY, cacheParams, (c) => paintSkyGradient(c, palette));
-    ctx.drawImage(skyCanvas, 0, 0, STAGE_WIDTH, WY);
+    // 1. Sky gradient (cached: 1px strip stretched on night sky without sun bloom, full buffer otherwise)
+    const hasSunBloom = Boolean(palette.celestial?.sun && palette.celestial.sun.alpha > 0.05) || !palette.isNight;
+    if (!hasSunBloom) {
+      const skyStrip = layerCache.getOrDraw('skyStrip', 1, WY, cacheParams, (c) => paintSkyGradient(c, palette));
+      ctx.drawImage(skyStrip, 0, 0, 1, WY, 0, 0, STAGE_WIDTH, WY);
+    } else {
+      const skyCanvas = layerCache.getOrDraw('sky', STAGE_WIDTH, WY, cacheParams, (c) => paintSkyGradient(c, palette));
+      ctx.drawImage(skyCanvas, 0, 0, STAGE_WIDTH, WY);
+    }
 
     // 2. Stars
     drawStars(ctx, palette, animTime, reduceMotion);
@@ -92,12 +105,16 @@ export function createSceneComposer() {
     // 4. Far clouds
     drawCloudLayer(ctx, palette, weatherId, 'far', animTime, aurLevel > 0.1);
 
-    // 5. Far land layer (cached)
+    // 5. Far land layer (cached; Frostlight peaks sit below y=64)
     const farCanvas = layerCache.getOrDraw('farLand', STAGE_WIDTH, WY + 4, cacheParams, (c) => {
       if (water.id === 'willow') paintWillowFarLand(c, palette, weatherId);
       else if (drawFrostlightLandscape) drawFrostlightLandscape('far', c, palette, weatherId);
     });
-    ctx.drawImage(farCanvas, 0, 0, STAGE_WIDTH, WY + 4);
+    if (water.id === 'frostlight') {
+      ctx.drawImage(farCanvas, 0, 64 * k, STAGE_WIDTH * k, (WY + 4 - 64) * k, 0, 64, STAGE_WIDTH, WY + 4 - 64);
+    } else {
+      ctx.drawImage(farCanvas, 0, 0, STAGE_WIDTH, WY + 4);
+    }
 
     // 6. Near clouds
     drawCloudLayer(ctx, palette, weatherId, 'near', animTime, aurLevel > 0.1);
@@ -157,8 +174,9 @@ export function createSceneComposer() {
         drawFrostlightLandscape('underwaterStatic', c, palette, weatherId);
       }
     });
-    const bedH = STAGE_HEIGHT - uwTop;
-    ctx.drawImage(lakebedCanvas, 0, uwTop * k, STAGE_WIDTH * k, bedH * k, 0, uwTop, STAGE_WIDTH, bedH);
+    const bedTop = water.id === 'frostlight' ? 348 : uwTop;
+    const bedH = STAGE_HEIGHT - bedTop;
+    ctx.drawImage(lakebedCanvas, 0, bedTop * k, STAGE_WIDTH * k, bedH * k, 0, bedTop, STAGE_WIDTH, bedH);
 
     // 14. Animated underwater plants and plankton
     if (water.id === 'willow') {
@@ -230,7 +248,7 @@ export function createSceneComposer() {
 
     // 25. Foreground: dock or ice hut, lantern, creel, Biscuit, Wren + rod
     if (water.id === 'willow') {
-      drawWillowDockForeground(ctx, palette, minute, catches);
+      drawWillowDockForeground(ctx, palette, minute, catches, animTime, reduceMotion);
     } else if (drawFrostlightLandscape) {
       drawFrostlightLandscape('foreground', ctx, palette, weatherId, aurLevel, animTime);
     }

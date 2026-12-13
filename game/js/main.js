@@ -83,7 +83,7 @@ async function boot() {
   const uiEl = document.getElementById('ui');
   const worldCanvas = document.getElementById('world-canvas');
   const fxCanvas = document.getElementById('fx-canvas');
-  const worldCtx = worldCanvas.getContext('2d');
+  const worldCtx = worldCanvas.getContext('2d', { alpha: false });
 
   const params = new URLSearchParams(window.location.search);
   const debugEnabled = params.get('debug') === '1';
@@ -854,13 +854,20 @@ async function boot() {
   });
   window.addEventListener('pagehide', () => persist(state));
 
+  let idleCharCache = null;
+  let lastRenderedScreen = '';
+
   // Staging helper for rendering any screen onto worldCanvas
   function renderFrame({ grain = true, hideHeadline = false } = {}) {
     const s = state.save;
     const redMotion = Boolean(s.settings?.reduceMotion);
     screenRouter.setReduceMotion(redMotion);
 
-    worldCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    if (state.screen !== 'fishing' || lastRenderedScreen !== 'fishing') {
+      worldCtx.fillStyle = '#0B0F1A';
+      worldCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    }
+    lastRenderedScreen = state.screen;
 
     if (state.screen === 'title') {
       ensureSchool('willow', 350, false);
@@ -971,13 +978,19 @@ async function boot() {
       const water = waterById(view.waterId);
       ensureSchool(view.waterId, s.minute, s.aurora);
       const weatherId = s.weatherToday?.[view.waterId] || 'clear';
-      const rigCbs = buildStageRigCallbacks({
-        view,
-        save: s,
-        palette: null,
-        animTime: state.animTime,
-        reduceMotion: redMotion,
-      });
+      let rigCbs = null;
+      const getRigCbs = (pal) => {
+        if (!rigCbs) {
+          rigCbs = buildStageRigCallbacks({
+            view,
+            save: s,
+            palette: pal,
+            animTime: state.animTime,
+            reduceMotion: redMotion,
+          });
+        }
+        return rigCbs;
+      };
 
       // Resolve Wren pose
       let pose = view.state;
@@ -990,9 +1003,6 @@ async function boot() {
       const rodItem = itemById(s.equipped.rod);
       const reelItem = itemById(s.equipped.reel);
       let drawnWrenInfo = null;
-
-      worldCtx.fillStyle = '#0B0F1A';
-      worldCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
       worldCtx.save();
       worldCtx.translate(0, 64);
@@ -1013,15 +1023,71 @@ async function boot() {
           drawFishSchool(ctx, school, water, pal, state.animTime, redMotion);
         },
         drawActiveFishAndRig(ctx, pal) {
-          const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
-          cb.drawActiveFishAndRig(ctx);
+          getRigCbs(pal).drawActiveFishAndRig(ctx);
         },
         drawSurfaceRig(ctx, pal) {
-          const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
-          cb.drawSurfaceRig(ctx);
+          getRigCbs(pal).drawSurfaceRig(ctx);
         },
         drawCharacters(ctx, pal) {
           const isWinter = view.waterId === 'frostlight';
+          const resolvedPose = isWinter ? 'bucket' : pose;
+          const canUseIdleCache = !state.flags.photo
+            && (resolvedPose === 'bucket' || resolvedPose === 'ready')
+            && leanVal === 0
+            && view.power === 0
+            && biscuitAlert <= 0
+            && biscuitHop <= 0
+            && castAnimElapsed <= 0
+            && !view.fightFishPos
+            && typeof document !== 'undefined';
+
+          if (canUseIdleCache) {
+            const animSlot = redMotion ? 0 : Math.floor(state.animTime * 2);
+            const charKey = `${view.waterId}|${resolvedPose}|${s.equipped.rod}|${s.equipped.reel}|${Math.round(pal.light * 20)}|${pal.isNight ? 1 : 0}|${animSlot}`;
+            if (!idleCharCache || idleCharCache.key !== charKey) {
+              const ox = 55;
+              const oy = 95;
+              const cw = 260;
+              const ch = 220;
+              const c = idleCharCache ? idleCharCache.canvas : (() => {
+                const nc = document.createElement('canvas');
+                nc.width = cw;
+                nc.height = ch;
+                return nc;
+              })();
+              const cCtx = idleCharCache ? idleCharCache.ctx : c.getContext('2d');
+              cCtx.clearRect(0, 0, cw, ch);
+              cCtx.save();
+              cCtx.translate(-ox, -oy);
+              drawBiscuit(cCtx, {
+                x: isWinter ? 114 : 196,
+                y: isWinter ? 266 : 268,
+                palette: pal,
+                animTime: redMotion ? 12 : animSlot / 2,
+                alertTimer: 0,
+                hopProgress: 0,
+                winter: isWinter,
+              });
+              const wrenInfo = drawWren(cCtx, {
+                x: isWinter ? 150 : 120,
+                y: isWinter ? 266 : 268,
+                palette: pal,
+                animTime: redMotion ? 12 : animSlot / 2,
+                pose: resolvedPose,
+                power: 0,
+                lean: 0,
+                castElapsed: 0,
+                winter: isWinter,
+                drawRodFn: makeRodDrawer(rodItem, reelItem, pal, 0, null),
+              });
+              cCtx.restore();
+              idleCharCache = { key: charKey, canvas: c, ctx: cCtx, ox, oy, wrenInfo };
+            }
+            drawnWrenInfo = idleCharCache.wrenInfo;
+            ctx.drawImage(idleCharCache.canvas, idleCharCache.ox, idleCharCache.oy);
+            return;
+          }
+
           drawBiscuit(ctx, {
             x: isWinter ? 114 : 196,
             y: isWinter ? 266 : 268,
@@ -1037,7 +1103,7 @@ async function boot() {
             y: isWinter ? 266 : 268,
             palette: pal,
             animTime: state.animTime,
-            pose: isWinter ? 'bucket' : pose,
+            pose: resolvedPose,
             power: view.power,
             lean: leanVal,
             castElapsed: castAnimElapsed,
@@ -1047,12 +1113,10 @@ async function boot() {
         },
         drawAboveLine(ctx, pal) {
           const tip = computeStageRodTip({ wrenResult: drawnWrenInfo, view });
-          const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
-          cb.drawAboveLine(ctx, pal, tip);
+          getRigCbs(pal).drawAboveLine(ctx, pal, tip);
         },
         drawLeapingOrLandedFish(ctx, pal) {
-          const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
-          cb.drawLeapingOrLandedFish(ctx);
+          getRigCbs(pal).drawLeapingOrLandedFish(ctx);
         },
         drawWeather(ctx) {
           drawWeatherLayer(ctx, {
@@ -1066,8 +1130,7 @@ async function boot() {
         },
         drawParticlesAndMarks(ctx, pal) {
           particleField.draw(ctx);
-          const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
-          cb.drawParticlesAndMarks(ctx);
+          getRigCbs(pal).drawParticlesAndMarks(ctx);
         },
       });
       worldCtx.restore();

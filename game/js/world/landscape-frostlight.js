@@ -491,21 +491,21 @@ function paintFrostlightUnderwaterStatic(ctx, palette, weatherId) {
 }
 
 function drawUnderwater(ctx, palette, _weatherId, aurLevel, animTime) {
-  // Sparse dark underwater weeds (#2F4F4A)
+  // Sparse dark underwater weeds (#2F4F4A, batched single stroke)
   const weedCol = mulLight('#2F4F4A', 0.5 + 0.5 * palette.light);
   ctx.strokeStyle = rgba(weedCol, 0.85);
   ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
+  ctx.beginPath();
   for (const w of UNDER_WEEDS) {
     const fy = depthToStageY(floorDepthAt(FROSTLIGHT_WATER, w.x), FROSTLIGHT_WATER);
     for (const b of w.items) {
       const swayX = Math.sin(animTime * 1.1 + b.phase) * 4;
-      ctx.beginPath();
       ctx.moveTo(w.x + b.dx, fy + 2);
       ctx.quadraticCurveTo(w.x + b.dx + swayX * 0.6, fy - b.h * 0.55, w.x + b.dx + swayX, fy - b.h);
-      ctx.stroke();
     }
   }
+  ctx.stroke();
 
   // 5. Night bioluminescent plankton (30 pulsing #7FF6FF dots, batched fill)
   if (palette.isNight || aurLevel > 0.1) {
@@ -517,8 +517,7 @@ function drawUnderwater(ctx, palette, _weatherId, aurLevel, animTime) {
       const fy = depthToStageY(floorDepthAt(FROSTLIGHT_WATER, p.x), FROSTLIGHT_WATER);
       if (p.y > fy - 8) continue;
       const rPulse = p.r * (0.75 + 0.35 * Math.sin(animTime * p.speed + p.phase));
-      ctx.moveTo(p.x + rPulse, p.y);
-      ctx.arc(p.x, p.y, rPulse, 0, Math.PI * 2);
+      ctx.rect(p.x - rPulse, p.y - rPulse, rPulse * 2, rPulse * 2);
     }
     ctx.fill();
     ctx.restore();
@@ -830,7 +829,7 @@ function paintStaticHutAndBucket(ctx, palette) {
 }
 
 function drawForegroundHutAndBucket(ctx, palette, animTime) {
-  const staticKey = `${palette.light.toFixed(2)}|${palette.isNight}`;
+  const staticKey = `${Math.round(palette.light * 20)}|${palette.isNight}`;
   if (typeof document !== 'undefined') {
     if (frostHutStaticCache.key !== staticKey || !frostHutStaticCache.canvas) {
       const c = document.createElement('canvas');

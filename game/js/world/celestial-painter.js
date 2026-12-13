@@ -40,12 +40,7 @@ export function drawStars(ctx, palette, animTime, reduceMotion = false) {
       const twinkle = baseOsc + rangeScale * Math.sin(animTime * s.speed * speedScale + s.phase);
       const alpha = Math.min(1, palette.stars * s.baseAlpha * twinkle);
       if (alpha <= 0.12) continue;
-      if (s.r < 1.15) {
-        ctx.rect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
-      } else {
-        ctx.moveTo(s.x + s.r, s.y);
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      }
+      ctx.rect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
     }
     ctx.globalAlpha = palette.stars * 0.85;
     ctx.fill();
@@ -62,6 +57,48 @@ export function drawStars(ctx, palette, animTime, reduceMotion = false) {
   }
   ctx.stroke();
   ctx.restore();
+}
+
+let moonSpriteCache = null;
+
+function paintMoonAtOrigin(ctx, r, palette) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const mGlow = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 5);
+  mGlow.addColorStop(0, rgba(palette.glow, 0.4));
+  mGlow.addColorStop(0.5, rgba(palette.glow, 0.12));
+  mGlow.addColorStop(1, rgba(palette.glow, 0));
+  ctx.fillStyle = mGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = palette.core;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle moon craters
+  ctx.fillStyle = shadeHex(palette.core, 0.12);
+  ctx.beginPath();
+  ctx.arc(-4, -3, 3.6, 0, Math.PI * 2);
+  ctx.arc(5, 4, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function getMoonSprite(r, palette) {
+  const key = `${Math.round(r)}|${palette.core}|${palette.glow}`;
+  if (moonSpriteCache && moonSpriteCache.key === key) return moonSpriteCache;
+  const half = Math.ceil(r * 5 + 2);
+  const canvas = document.createElement('canvas');
+  canvas.width = half * 2;
+  canvas.height = half * 2;
+  const sCtx = canvas.getContext('2d');
+  sCtx.translate(half, half);
+  paintMoonAtOrigin(sCtx, r, palette);
+  moonSpriteCache = { key, canvas, half };
+  return moonSpriteCache;
 }
 
 /**
@@ -121,31 +158,13 @@ export function drawCelestialBody(ctx, palette) {
     const r = moon.radius;
     ctx.save();
     ctx.globalAlpha = moon.alpha;
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const mGlow = ctx.createRadialGradient(moon.x, moon.y, r * 0.3, moon.x, moon.y, r * 5);
-    mGlow.addColorStop(0, rgba(palette.glow, 0.4));
-    mGlow.addColorStop(0.5, rgba(palette.glow, 0.12));
-    mGlow.addColorStop(1, rgba(palette.glow, 0));
-    ctx.fillStyle = mGlow;
-    ctx.beginPath();
-    ctx.arc(moon.x, moon.y, r * 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.fillStyle = palette.core;
-    ctx.beginPath();
-    ctx.arc(moon.x, moon.y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle moon craters
-    ctx.fillStyle = shadeHex(palette.core, 0.12);
-    ctx.beginPath();
-    ctx.arc(moon.x - 4, moon.y - 3, 3.6, 0, Math.PI * 2);
-    ctx.arc(moon.x + 5, moon.y + 4, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-
+    if (typeof document !== 'undefined') {
+      const sprite = getMoonSprite(r, palette);
+      ctx.drawImage(sprite.canvas, moon.x - sprite.half, moon.y - sprite.half);
+    } else {
+      ctx.translate(moon.x, moon.y);
+      paintMoonAtOrigin(ctx, r, palette);
+    }
     ctx.restore();
   }
 }
@@ -198,8 +217,8 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
   const t = reduceMotion ? animTime * 0.5 : animTime;
 
   if (typeof document === 'undefined') return;
-  const bw = 240;
-  const bh = 48;
+  const bw = 160;
+  const bh = 36;
   const aurH = 190;
   if (!auroraBufCanvas) {
     auroraBufCanvas = document.createElement('canvas');
@@ -208,7 +227,7 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
     auroraBufCtx = auroraBufCanvas.getContext('2d');
   }
 
-  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 15)}`;
+  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 5)}`;
   if (sig !== auroraLastSig) {
     auroraLastSig = sig;
     const ac = auroraBufCtx;
@@ -219,8 +238,8 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
     for (let k = 0; k < AURORA_CURTAINS.length; k++) {
       const c = AURORA_CURTAINS[k];
       const strip = getAuroraStrip(c.color);
-      for (let bx = 0; bx < bw; bx += 8) {
-        const x = bx * 4;
+      for (let bx = 0; bx < bw; bx += 16) {
+        const x = (bx / bw) * STAGE_WIDTH;
         const ybStage = c.base + 24 * Math.sin(0.0055 * x + 1.7 * k + 0.05 * t) + 10 * Math.sin(0.015 * x - 0.11 * t);
         const hStage = 98 + 26 * Math.sin(0.009 * x + k);
         const topYStage = Math.max(6, ybStage - hStage);
@@ -231,7 +250,7 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
         const by = (ybStage / aurH) * bh;
         const bTop = (topYStage / aurH) * bh;
         ac.globalAlpha = stripAlpha;
-        ac.drawImage(strip, bx - 4, bTop, 16, Math.max(1, by - bTop));
+        ac.drawImage(strip, bx - 8, bTop, 32, Math.max(1, by - bTop));
       }
     }
     ac.restore();

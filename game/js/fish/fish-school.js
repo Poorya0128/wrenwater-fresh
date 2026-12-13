@@ -18,8 +18,8 @@ function getAmbientSprite(fish, cad, palette, aurora, budget) {
   const hit = ambientSpriteCache.get(key);
   if (hit) return hit;
 
-  // Throttle cache warm-up bursts (<= 2 sprites baked per frame) by falling back to any already-baked phase
-  if (budget && budget.built >= 2) {
+  // Throttle cache warm-up bursts (<= 1 sprite baked per frame) by falling back to any already-baked phase
+  if (budget && budget.built >= 1) {
     for (let p = 0; p < 4; p++) {
       const alt = ambientSpriteCache.get(`${baseKey}|${p}`);
       if (alt) return alt;

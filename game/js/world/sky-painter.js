@@ -14,6 +14,61 @@ const CLOUD_COUNTS = {
 };
 
 const cloudListCache = new Map();
+const cloudSpriteCache = new Map();
+
+function qHex(hex) {
+  const n = parseInt(String(hex || '#000000').slice(1), 16);
+  return `${((n >> 16) & 0xf0).toString(16)},${((n >> 8) & 0xf0).toString(16)},${(n & 0xf0).toString(16)}`;
+}
+
+function paintCloudAtOrigin(ctx, cloud, palette, towardRight) {
+  const warmEdge = mixHex(palette.cloudLit, palette.glow, 0.35);
+  ctx.beginPath();
+  for (const puff of cloud.puffs) {
+    ctx.moveTo(puff.dx + puff.rx, puff.dy);
+    ctx.ellipse(puff.dx, puff.dy, puff.rx, puff.ry, 0, 0, Math.PI * 2);
+  }
+  const shadeGrad = ctx.createLinearGradient(0, -28, 0, 22);
+  shadeGrad.addColorStop(0, rgba(palette.cloudShade, 0.82));
+  shadeGrad.addColorStop(0.55, rgba(palette.cloudLit, 0.92));
+  shadeGrad.addColorStop(1, rgba(warmEdge, 0.96));
+  ctx.fillStyle = shadeGrad;
+  ctx.fill();
+
+  const sc = cloud.scale || 1;
+  const rxRim = 48 * sc;
+  const ryRim = 11 * sc;
+  const cxRim = (towardRight ? 24 : -24) * sc;
+  const cyRim = 5 * sc;
+  ctx.fillStyle = rgba(palette.rim, 0.16);
+  ctx.beginPath();
+  ctx.ellipse(cxRim, cyRim, rxRim, ryRim, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = rgba(palette.rim, 0.20);
+  ctx.beginPath();
+  ctx.ellipse(cxRim + (towardRight ? 6 : -6) * sc, cyRim + 2 * sc, rxRim * 0.56, ryRim * 0.56, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function getCloudSprite(cloud, idx, weatherId, layer, auroraOn, palette, towardRight) {
+  const key = `${weatherId}|${layer}|${auroraOn ? 1 : 0}|${idx}|${towardRight ? 1 : 0}|${qHex(palette.cloudShade)}|${qHex(palette.cloudLit)}|${qHex(palette.glow)}|${qHex(palette.rim)}`;
+  const hit = cloudSpriteCache.get(key);
+  if (hit) return hit;
+
+  if (cloudSpriteCache.size > 64) cloudSpriteCache.clear();
+  const sc = cloud.scale || 1;
+  const halfW = Math.ceil(176 * sc);
+  const halfH = Math.ceil(58 * sc);
+  const canvas = document.createElement('canvas');
+  canvas.width = halfW * 2;
+  canvas.height = halfH * 2;
+  const sCtx = canvas.getContext('2d');
+  sCtx.translate(halfW, halfH);
+  paintCloudAtOrigin(sCtx, cloud, palette, towardRight);
+  const entry = { canvas, ox: halfW, oy: halfH };
+  cloudSpriteCache.set(key, entry);
+  return entry;
+}
 
 function buildClouds(weatherId, layer, auroraOn) {
   const key = `${weatherId}|${layer}|${auroraOn ? 1 : 0}`;
@@ -95,40 +150,21 @@ export function drawCloudLayer(ctx, palette, weatherId, layer, animTime, auroraO
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  for (const cloud of clouds) {
+  for (let i = 0; i < clouds.length; i++) {
+    const cloud = clouds[i];
     const x = ((cloud.cx + animTime * speed + 160) % wrapWidth + wrapWidth) % wrapWidth - 160;
     const y = cloud.cy;
-    const warmEdge = mixHex(palette.cloudLit, palette.glow, 0.35);
-
-    ctx.beginPath();
-    for (const puff of cloud.puffs) {
-      ctx.moveTo(x + puff.dx + puff.rx, y + puff.dy);
-      ctx.ellipse(x + puff.dx, y + puff.dy, puff.rx, puff.ry, 0, 0, Math.PI * 2);
-    }
-
-    // Painterly upper cloud shadow grading softly into sunlit golden-peach undersides
-    const shadeGrad = ctx.createLinearGradient(0, y - 28, 0, y + 22);
-    shadeGrad.addColorStop(0, rgba(palette.cloudShade, 0.82));
-    shadeGrad.addColorStop(0.55, rgba(palette.cloudLit, 0.92));
-    shadeGrad.addColorStop(1, rgba(warmEdge, 0.96));
-    ctx.fillStyle = shadeGrad;
-    ctx.fill();
-
-    // Soft glowing edge nearest the sun/moon (direct unclipped ellipses without per-cloud gradient allocation)
     const towardRight = lightX >= x;
-    const sc = cloud.scale || 1;
-    const rxRim = 48 * sc;
-    const ryRim = 11 * sc;
-    const cxRim = x + (towardRight ? 24 : -24) * sc;
-    const cyRim = y + 5 * sc;
-    ctx.fillStyle = rgba(palette.rim, 0.16);
-    ctx.beginPath();
-    ctx.ellipse(cxRim, cyRim, rxRim, ryRim, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = rgba(palette.rim, 0.20);
-    ctx.beginPath();
-    ctx.ellipse(cxRim + (towardRight ? 6 : -6) * sc, cyRim + 2 * sc, rxRim * 0.56, ryRim * 0.56, 0, 0, Math.PI * 2);
-    ctx.fill();
+
+    if (typeof document !== 'undefined') {
+      const sprite = getCloudSprite(cloud, i, weatherId, layer, auroraOn, palette, towardRight);
+      ctx.drawImage(sprite.canvas, x - sprite.ox, y - sprite.oy);
+    } else {
+      ctx.save();
+      ctx.translate(x, y);
+      paintCloudAtOrigin(ctx, cloud, palette, towardRight);
+      ctx.restore();
+    }
   }
 
   ctx.restore();

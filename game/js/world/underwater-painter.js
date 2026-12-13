@@ -105,6 +105,8 @@ export function drawWaterBody(ctx, palette, topY = WY) {
   ctx.fillRect(0, topY, STAGE_WIDTH, STAGE_HEIGHT - topY);
 }
 
+let frostShaftCache = null;
+
 /**
  * Draws slanted underwater light shafts (§3.8 step 2).
  */
@@ -120,12 +122,47 @@ export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
         ? 0.15
         : 0.17;
 
+  if (water.id === 'frostlight' && typeof document !== 'undefined') {
+    const key = `${palette.water.ray}|${Math.round(lightX / 80)}`;
+    if (!frostShaftCache || frostShaftCache.key !== key) {
+      const c = frostShaftCache ? frostShaftCache.canvas : (() => {
+        const nc = document.createElement('canvas');
+        nc.width = STAGE_WIDTH;
+        nc.height = 244;
+        return nc;
+      })();
+      const sCtx = frostShaftCache ? frostShaftCache.ctx : c.getContext('2d');
+      sCtx.clearRect(0, 0, STAGE_WIDTH, 244);
+      for (const h of water.holes) {
+        const sx = h.x;
+        const shift = (sx - lightX) * 0.15 * 2.4;
+        const bx = sx + shift;
+        const grad = sCtx.createLinearGradient(sx, 0, bx, 240);
+        grad.addColorStop(0, rgba(palette.water.ray, 0.16));
+        grad.addColorStop(1, rgba(palette.water.ray, 0));
+        sCtx.fillStyle = grad;
+        sCtx.beginPath();
+        sCtx.moveTo(sx - 18, 0);
+        sCtx.lineTo(sx + 18, 0);
+        sCtx.lineTo(bx + 63, 240);
+        sCtx.lineTo(bx - 63, 240);
+        sCtx.closePath();
+        sCtx.fill();
+      }
+      frostShaftCache = { key, canvas: c, ctx: sCtx };
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.72 + 0.28 * Math.sin(0.4 * animTime);
+    ctx.drawImage(frostShaftCache.canvas, 0, 292);
+    ctx.restore();
+    return;
+  }
+
   const shafts = water.id === 'frostlight'
     ? water.holes.map((h, i) => ({ i, x: h.x, topW: 36, botW: 126, len: 240 }))
     : WILLOW_SHAFTS;
 
   ctx.save();
-  ctx.globalCompositeOperation = 'screen';
   const topY = water.id === 'frostlight' ? 292 : WY;
 
   for (const s of shafts) {

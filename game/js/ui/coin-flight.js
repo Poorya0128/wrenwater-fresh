@@ -8,9 +8,12 @@ import { clamp, lerp, easeOutCubic } from '../core/math-kit.js';
 export function createCoinFlight(canvas) {
   const coins = [];
   let flashAlpha = 0;
+  let hasPainted = true;
+  let cachedCtx = null;
 
   function spawnCoins({ from, to, count = 6, delayStep = 0.045, reduceMotion = false }) {
     if (reduceMotion) return;
+    hasPainted = true;
     const total = clamp(count, 3, 12);
     for (let i = 0; i < total; i++) {
       const gap = delayStep * (1 - i * 0.05);
@@ -30,6 +33,7 @@ export function createCoinFlight(canvas) {
 
   function triggerLandingFlash(strength = 0.25) {
     flashAlpha = Math.max(flashAlpha, strength);
+    hasPainted = true;
   }
 
   function update(dt, onArrive = null) {
@@ -52,9 +56,21 @@ export function createCoinFlight(canvas) {
 
   function render(k = 1.0) {
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    if (!cachedCtx) cachedCtx = canvas.getContext('2d');
+    const ctx = cachedCtx;
     if (!ctx) return;
 
+    if (coins.length === 0 && flashAlpha <= 0.005) {
+      if (!hasPainted) return;
+      ctx.save();
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      ctx.clearRect(0, 0, 1280, 800);
+      ctx.restore();
+      hasPainted = false;
+      return;
+    }
+
+    hasPainted = true;
     ctx.save();
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, 1280, 800);

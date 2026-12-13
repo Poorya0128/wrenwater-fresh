@@ -598,6 +598,8 @@ async function runScenario(name, cdp, baseUrl) {
   }
 
   if (name === 'perf') {
+    await cdp.send('Page.navigate', { url: 'about:blank' });
+    await new Promise((r) => setTimeout(r, 300));
     await openUrl(cdp, baseUrl, '?fresh=1&debug=1&water=frostlight&weather=snow&minute=1420&seed=1');
     await new Promise((r) => setTimeout(r, 10000));
     const stats = await evalJs(cdp, 'window.wrenwaterDebug?.getFrameStats()');
@@ -617,7 +619,7 @@ async function main() {
     first === 'phase1'
       ? ['boot', 'first-fish', 'too-soon', 'end-day', 'midnight', 'shop', 'full-day', 'ui-click', 'photos']
       : first === 'all'
-        ? ['boot', 'first-fish', 'too-soon', 'end-day', 'midnight', 'shop', 'full-day', 'ui-click', 'photos', 'travel', 'ice', 'layout', 'perf']
+        ? ['perf', 'boot', 'first-fish', 'too-soon', 'end-day', 'midnight', 'shop', 'full-day', 'ui-click', 'photos', 'travel', 'ice', 'layout']
         : args;
 
   const server = await startStaticServer(REPO_DIR, PLAYTEST_PORT);

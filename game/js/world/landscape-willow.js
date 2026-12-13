@@ -949,9 +949,12 @@ export function drawWillowSurfacePlants(ctx, palette, animTime, wave = 1.0, sway
 /**
  * Draws the wooden dock, lantern post, and woven creel basket (§3.9 steps 6–7).
  */
-export function drawWillowDockForeground(ctx, palette, minute, catches = []) {
+export function drawWillowDockForeground(ctx, palette, minute, catches = [], animTime = 12, reduceMotion = false) {
   const l = 0.45 + 0.55 * palette.light;
   const lanternLit = minute >= 1020 || minute < 420;
+  const flicker = (lanternLit && !reduceMotion)
+    ? (0.95 + 0.05 * Math.sin(animTime * 4.7) + 0.025 * Math.cos(animTime * 11.3))
+    : 1.0;
   ctx.save();
 
   // Above-water timber piling heads meeting dock underside (x 30, 105, 180)
@@ -1041,14 +1044,15 @@ export function drawWillowDockForeground(ctx, palette, minute, catches = []) {
   if (lanternLit) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(42, 174, 3, 42, 178, 118);
-    g.addColorStop(0, rgba('#FFE08A', 0.56));
-    g.addColorStop(0.28, rgba('#FFAE48', 0.24));
-    g.addColorStop(0.65, rgba('#FF9B38', 0.08));
+    const haloR = 118 * flicker;
+    const g = ctx.createRadialGradient(42, 174, 3, 42, 178, haloR);
+    g.addColorStop(0, rgba('#FFE08A', Math.min(0.62, 0.56 * flicker)));
+    g.addColorStop(0.28, rgba('#FFAE48', 0.24 * flicker));
+    g.addColorStop(0.65, rgba('#FF9B38', 0.08 * flicker));
     g.addColorStop(1, rgba('#FFC46B', 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(42, 178, 118, 0, Math.PI * 2);
+    ctx.arc(42, 178, haloR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -1109,7 +1113,7 @@ export function drawWillowDockForeground(ctx, palette, minute, catches = []) {
   if (lanternLit) {
     ctx.fillStyle = '#FFFCE6';
     ctx.beginPath();
-    ctx.ellipse(42, 178, 2.2, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(42, 178, 2.2 * (0.94 + 0.06 * flicker), 4.2 * flicker, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
