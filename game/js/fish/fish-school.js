@@ -70,10 +70,10 @@ export function createFishSchool(waterId, minute, aurora, random) {
   });
   const activePool = pool.length > 0 ? pool : speciesForWater(waterId).filter((s) => s.rarity !== 'legendary');
 
-  const count = random.int(6, 9);
+  const count = Math.min(activePool.length, random.int(7, 9));
   const school = [];
   for (let i = 0; i < count; i++) {
-    const species = activePool[i % activePool.length];
+    const species = activePool[i];
     const zoneId = random.pick(species.zones);
     const zone = water.zones.find((z) => z.id === zoneId) || water.zones[0];
     const xMin = water.id === 'frostlight'
@@ -114,7 +114,7 @@ export function createFishSchool(waterId, minute, aurora, random) {
     school.push({
       species,
       weightLb: species.median,
-      L: drawnFishLength(species, species.median),
+      L: Math.max(40, drawnFishLength(species, species.median)),
       x,
       y: depthToStageY(depthM),
       xMin,

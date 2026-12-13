@@ -359,7 +359,7 @@ export function drawFish(ctx, {
   const aspect = look?.aspect ?? arch.aspect;
   const H = L * aspect * squashY;
   const bend = bendAmp * H;
-  const lightFactor = palette ? 0.48 + 0.52 * palette.light : 1.0;
+  const lightFactor = palette ? 0.62 + 0.38 * palette.light : 1.0;
   const cols = getFishColors(species.id, look, lightFactor, rollBright);
   const { backCol, sideCol, bellyCol, finCol } = cols;
   const tailKind = look.tail || arch.tail;
@@ -580,7 +580,7 @@ export function drawFish(ctx, {
 
   // Underwater depth tint (§3.8 step 9)
   if (depthFrac > 0 && palette?.water?.deep) {
-    ctx.fillStyle = rgba(palette.water.deep, 0.25 * clamp(depthFrac, 0, 1));
+    ctx.fillStyle = rgba(palette.water.deep, 0.18 * clamp(depthFrac, 0, 1));
     ctx.fillRect(-0.4 * L, -0.6 * H, L, 1.2 * H);
   }
 
