@@ -32,7 +32,7 @@ export function createCoinFlight(canvas) {
     flashAlpha = Math.max(flashAlpha, strength);
   }
 
-  function update(dt) {
+  function update(dt, onArrive = null) {
     if (flashAlpha > 0) {
       flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
     }
@@ -44,6 +44,7 @@ export function createCoinFlight(canvas) {
         c.t += dt;
         if (c.t >= c.duration) {
           coins.splice(i, 1);
+          if (onArrive) onArrive();
         }
       }
     }
