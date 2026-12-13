@@ -1,6 +1,7 @@
 // Main WRENWATER bootstrap, game loop, input/event wiring, stage rendering, debug & photo runner.
 
 import { loadGameFonts, canvasFont } from './core/font-loader.js';
+import { clamp } from './core/math-kit.js';
 import { fitScreen, LOGICAL_WIDTH, LOGICAL_HEIGHT } from './core/screen-scaler.js';
 import { createGameLoop } from './core/game-loop.js';
 import { createRandom, hashSeed } from './core/seeded-random.js';
@@ -8,7 +9,7 @@ import { advanceClock, nextPeriodStart, periodAt, formatClock } from './core/gam
 import { loadSave, resetSave } from './core/save-vault.js';
 import { createEventBus } from './core/event-bus.js';
 import { createInputRouter } from './core/input-router.js';
-import { STAGE_WIDTH, STAGE_HEIGHT, waterById, playableWaters } from './data/waters.js';
+import { STAGE_WIDTH, STAGE_HEIGHT, WY, waterById, playableWaters } from './data/waters.js';
 import { speciesForWater, speciesById } from './data/species-roster.js';
 import { TACKLE_CATALOG, itemById } from './data/tackle-catalog.js';
 import { stepFishingSession, stepEquippedLure, sessionView, refreshSessionOdds, applySessionEvent } from './fishing/fishing-session.js';
@@ -39,6 +40,9 @@ import { drawFish, fitFishInBox } from './fish/fish-painter.js';
 import { drawWren } from './characters/wren-angler.js';
 import { drawBiscuit } from './characters/biscuit-cat.js';
 import { createSceneComposer } from './world/scene-composer.js';
+import { createStageCamera } from './world/stage-camera.js';
+import { drawWeatherLayer } from './world/weather-layer.js';
+import { createParticleField } from './world/particle-field.js';
 import { makeRodDrawer, computeStageRodTip, buildStageRigCallbacks } from './world/rig-painter.js';
 import { renderShopInterior } from './world/shop-interior-painter.js';
 import { renderValleyMap } from './world/valley-map-painter.js';
@@ -201,6 +205,16 @@ async function boot() {
           drawWren(ctx, { x: 120, y: 268, palette, animTime, pose: 'ready', winter: false });
         }
       },
+      drawWeather(ctx) {
+        drawWeatherLayer(ctx, {
+          waterId: lookWater,
+          weatherId: lookWeather,
+          windSide: 1,
+          animTime,
+          reduceMotion: false,
+          photo: true,
+        });
+      },
     });
     worldCtx.restore();
     renderFishingFramePreview();
@@ -241,6 +255,8 @@ async function boot() {
   const toasts = createToastStack(document.getElementById('toast-stack'));
   const announcer = createLiveAnnouncer(document.getElementById('live-announcer'));
   const fx = createCoinFlight(fxCanvas);
+  const stageCamera = createStageCamera();
+  const particleField = createParticleField(hashSeed(state.save.seed, 'particles'));
 
   let endDayConfirmLeft = 0;
   let mapBackConfirmLeft = 0;
@@ -248,6 +264,7 @@ async function boot() {
   let currentLean = 0;
   let castAnimElapsed = 0;
   let cheerTimer = 0;
+  let catchFreezeTimer = 0;
   let biscuitAlert = 0;
   let biscuitHop = 0;
   let ottilieNod = 0;
@@ -604,31 +621,57 @@ async function boot() {
 
   function handleSessionEvent(ev) {
     if (!ev) return;
+    const redMotion = Boolean(state.save.settings?.reduceMotion);
     if (ev.type === 'cast:released') {
       recordCast(state);
       castAnimElapsed = 0.001;
       bus.emit('cast:released', ev.data);
+    } else if (ev.type === 'cast:landed') {
+      const lx = ev.data?.x || state.session?.floatX || 400;
+      if (ev.data?.skitter) particleField.spawnRing(lx, WY);
+      else particleField.spawnSplash(lx, WY, 1.5, redMotion);
     } else if (ev.type === 'lure:reelled') {
       state.save.minute = Math.min(1560, state.save.minute + (ev.data.minutesAdded || 2));
       toasts.push(`Lure: ${itemById(ev.data.lureId)?.name || ev.data.lureId} (reeled in, +2 min)`, 'good');
+    } else if (ev.type === 'bite:event') {
+      particleField.spawnRing(state.session?.floatX || 400, WY);
+      bus.emit('bite:event', ev.data);
     } else if (ev.type === 'bite:take') {
       biscuitAlert = 1.0;
+      particleField.spawnRing(state.session?.floatX || 400, WY);
       bus.emit('bite:take', ev.data);
+    } else if (ev.type === 'fight:leap') {
+      if (ev.data?.on) {
+        particleField.spawnSplash(state.session?.floatX || 420, WY, state.session?.fight?.weightLb || 3, redMotion);
+      }
+      bus.emit('fight:leap', ev.data);
     } else if (ev.type === 'landing:surface') {
-      if (!state.save.settings?.reduceMotion) {
+      const lx = ev.data?.x || 280;
+      const wLb = ev.data?.weightLb || 2;
+      particleField.spawnSplash(lx, WY, wLb, redMotion);
+      stageCamera.triggerShake(clamp(2 + 0.12 * wLb, 2, 7), 0.28, redMotion);
+      if (!redMotion) {
         fx.triggerLandingFlash(0.25);
       }
     } else if (ev.type === 'catch:landed') {
       bus.emit('catch:landed', ev.data);
       const rec = recordLandedCatch(state, ev.data);
+      const wLb = rec.weightLb || 1;
+      const isWinter = rec.waterId === 'frostlight';
+      const landX = isWinter ? 215 : 152;
       cheerTimer = 0.6;
       biscuitHop = 1.0;
+      catchFreezeTimer = redMotion ? 0 : clamp(0.15 + wLb * 0.004, 0.15, 0.25);
+      stageCamera.triggerLandingZoom(landX, 256, 0.25, redMotion);
+      stageCamera.triggerShake(clamp(2.5 + 0.15 * wLb, 2.5, 8), 0.3, redMotion);
+      particleField.spawnSparkle(landX, 252, rec.rarity === 'legendary' ? 14 : 9, redMotion);
+      particleField.spawnHeart(isWinter ? 96 : 196, isWinter ? 236 : 238);
       toasts.setHeldForShowcase(true);
       fx.spawnCoins({
         from: { x: 860, y: 290 },
         to: { x: 1160, y: 690 },
         count: Math.min(10, Math.max(4, Math.ceil(rec.coin / 25))),
-        reduceMotion: Boolean(state.save.settings?.reduceMotion),
+        reduceMotion: redMotion,
       });
       const spName = speciesById(rec.speciesId)?.name || rec.speciesId;
       announcer.announce(`Landed ${spName}, ${rec.weightLb} lb, plus ${rec.coin} coin`);
@@ -692,12 +735,23 @@ async function boot() {
         k: scaleInfo.k,
         grain,
         reduceMotion: redMotion,
+        camera: stageCamera.getTransform(state.animTime),
         drawAmbientFish(ctx, pal) {
           drawFishSchool(ctx, school, waterById('willow'), pal, state.animTime, redMotion);
         },
         drawCharacters(ctx, pal) {
           drawBiscuit(ctx, { x: 196, y: 268, palette: pal, animTime: state.animTime });
           drawWren(ctx, { x: 120, y: 268, palette: pal, animTime: state.animTime, pose: 'sitting' });
+        },
+        drawWeather(ctx) {
+          drawWeatherLayer(ctx, {
+            waterId: 'willow',
+            weatherId: 'breezy',
+            windSide: 1,
+            animTime: state.animTime,
+            reduceMotion: redMotion,
+            photo: Boolean(state.flags.photo),
+          });
         },
       });
       worldCtx.restore();
@@ -729,6 +783,16 @@ async function boot() {
             k: 1,
             grain: false,
             reduceMotion: redMotion,
+            drawWeather(ctx) {
+              drawWeatherLayer(ctx, {
+                waterId: s.waterId,
+                weatherId: s.weatherToday?.[s.waterId] || 'clear',
+                windSide: 1,
+                animTime: state.animTime,
+                reduceMotion: redMotion,
+                photo: Boolean(state.flags.photo),
+              });
+            },
           });
           mCtx.restore();
           return offscreenMiniStage;
@@ -798,6 +862,8 @@ async function boot() {
         k: scaleInfo.k,
         grain,
         reduceMotion: redMotion,
+        camera: stageCamera.getTransform(state.animTime),
+        ripples: particleField.getRipples(),
         catches: s.ledger?.catches || [],
         drawAmbientFish(ctx, pal) {
           drawFishSchool(ctx, school, water, pal, state.animTime, redMotion);
@@ -844,7 +910,18 @@ async function boot() {
           const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
           cb.drawLeapingOrLandedFish(ctx);
         },
+        drawWeather(ctx) {
+          drawWeatherLayer(ctx, {
+            waterId: view.waterId,
+            weatherId,
+            windSide: 1,
+            animTime: state.animTime,
+            reduceMotion: redMotion,
+            photo: Boolean(state.flags.photo),
+          });
+        },
         drawParticlesAndMarks(ctx, pal) {
+          particleField.draw(ctx);
           const cb = buildStageRigCallbacks({ view, save: s, palette: pal, animTime: state.animTime, reduceMotion: redMotion });
           cb.drawParticlesAndMarks(ctx);
         },
@@ -864,11 +941,17 @@ async function boot() {
   }
 
   function stepSimulation(dt) {
-    state.animTime += dt;
     toasts.update(dt);
     fx.update(dt);
+    stageCamera.step(dt);
+    particleField.step(dt);
     tackleShop.update(dt);
     titleScreen.update(dt);
+    if (catchFreezeTimer > 0) {
+      catchFreezeTimer = Math.max(0, catchFreezeTimer - dt);
+      return;
+    }
+    state.animTime += dt;
     if (biscuitAlert > 0) biscuitAlert = Math.max(0, biscuitAlert - dt);
     if (biscuitHop > 0) biscuitHop = Math.max(0, biscuitHop - dt * 3.5);
     if (ottilieNod > 0) ottilieNod = Math.max(0, ottilieNod - dt * 2.5);

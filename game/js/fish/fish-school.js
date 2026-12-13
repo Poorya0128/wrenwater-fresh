@@ -60,8 +60,18 @@ export function createFishSchool(waterId, minute, aurora, random) {
 /**
  * Advances ambient fish positions, pauses, and 0.3 s turn squashes.
  */
+function speciesCadence(species) {
+  const arch = species?.archetype || 'carp';
+  if (arch === 'eel') return { phaseMult: 1.35, bend: 0.095 };
+  if (arch === 'minnow' || arch === 'perch' || arch === 'disc' || arch === 'sculpin') {
+    return { phaseMult: 1.45, bend: 0.065 };
+  }
+  return { phaseMult: 0.72, bend: 0.048 };
+}
+
 export function stepFishSchool(school, water, dt, random) {
   for (const fish of school) {
+    const cad = speciesCadence(fish.species);
     fish.fadeIn = Math.min(1, fish.fadeIn + dt / 0.4);
     if (fish.turnTimer > 0) {
       fish.turnTimer = Math.max(0, fish.turnTimer - dt);
@@ -72,13 +82,13 @@ export function stepFishSchool(school, water, dt, random) {
 
     if (fish.pauseLeft > 0) {
       fish.pauseLeft = Math.max(0, fish.pauseLeft - dt);
-      fish.phase += dt * 2.2;
+      fish.phase += dt * 2.2 * cad.phaseMult;
       continue;
     }
 
     const moveScale = fish.turnTimer > 0 ? 0.25 : 1.0;
     fish.x += fish.dir * fish.speed * moveScale * dt;
-    fish.phase += dt * (2.8 + fish.speed * 0.06);
+    fish.phase += dt * (2.8 + fish.speed * 0.06) * cad.phaseMult;
 
     if (fish.x <= fish.xMin + 12 && fish.targetDir === -1) {
       fish.targetDir = 1;
@@ -107,6 +117,7 @@ export function drawFishSchool(ctx, school, water, palette, animTime, aurora = f
       ? Math.max(0.25, Math.abs(Math.cos((1 - fish.turnTimer / 0.3) * Math.PI)))
       : 1;
 
+    const cad = speciesCadence(fish.species);
     ctx.save();
     ctx.globalAlpha = fish.fadeIn * 0.92;
     ctx.translate(pos.x, pos.y);
@@ -116,7 +127,7 @@ export function drawFishSchool(ctx, school, water, palette, animTime, aurora = f
       L: fish.L,
       dir: fish.dir,
       phase: fish.phase,
-      bendAmp: 0.06,
+      bendAmp: cad.bend,
       palette,
       animTime,
       depthFrac,
