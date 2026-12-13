@@ -60,26 +60,37 @@ function buildWillowStrands(tx, h, wScale, idx) {
 }
 
 const REEDS = (() => {
-  const rng = createRandom(hashSeed('willow', 'reeds'));
-  return Array.from({ length: 30 }, (_, i) => ({
-    i,
-    x: 470 + (i / 29) * 150 + rng.range(-3, 3),
-    h: rng.range(40, 90),
-    lean: rng.range(-6, 6),
-    cattail: i % 3 === 0,
-    phase: rng.range(0, Math.PI * 2),
-  }));
+  const rng = createRandom(hashSeed('willow-v3', 'reeds'));
+  // Organic clusters framed along the right shore bank & a small edge clump, leaving the center sun reflection clear
+  const specs = [];
+  for (let i = 0; i < 32; i++) {
+    const inMainRight = i >= 6;
+    const x = inMainRight
+      ? 758 + ((i - 6) / 25) * 188 + rng.range(-5, 5)
+      : 694 + (i / 5) * 42 + rng.range(-4, 4);
+    specs.push({
+      i,
+      x,
+      h: inMainRight ? rng.range(42, 92) : rng.range(28, 56),
+      lean: rng.range(-9, 9),
+      cattail: i % 4 === 1 && i > 4,
+      blade: i % 3 !== 0,
+      phase: rng.range(0, Math.PI * 2),
+    });
+  }
+  return specs;
 })();
 
 const LILY_PADS = (() => {
-  const rng = createRandom(hashSeed('willow', 'lilypads'));
-  return Array.from({ length: 7 }, (_, i) => ({
+  const rng = createRandom(hashSeed('willow-v3', 'lilypads'));
+  const xs = [242, 276, 308, 608, 650, 686, 728, 766];
+  return xs.map((bx, i) => ({
     i,
-    x: 288 + i * 22 + rng.range(-4, 4),
-    rx: rng.range(8, 11),
-    ry: rng.range(2.0, 2.5),
-    hasFlower: i === 1 || i === 3 || i === 5,
-    notchAngle: rng.range(0.2, 1.1),
+    x: bx + rng.range(-4, 4),
+    rx: i >= 3 ? rng.range(13, 18) : rng.range(9, 13),
+    ry: i >= 3 ? rng.range(3.2, 4.4) : rng.range(2.3, 3.1),
+    hasFlower: i === 1 || i === 4 || i === 6,
+    notchAngle: rng.range(0.15, 0.95),
   }));
 })();
 
@@ -698,6 +709,39 @@ export function paintWillowUnderwaterStatic(ctx, palette) {
  */
 export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
   ctx.save();
+  const l = 0.45 + 0.55 * palette.light;
+
+  // Submerged cylindrical timber dock pilings planted firmly into the underwater slope
+  for (const px of [30, 105, 180]) {
+    const floorY = depthToStageY(floorDepthAt(WILLOW_WATER, px)) + 6;
+    const postH = Math.max(18, floorY - (WY - 2));
+    const pg = ctx.createLinearGradient(px - 7, 0, px + 7, 0);
+    pg.addColorStop(0, mulLight('#33251B', l));
+    pg.addColorStop(0.35, mulLight('#56402E', l));
+    pg.addColorStop(0.8, mulLight('#3B2C20', l));
+    pg.addColorStop(1, mulLight('#261C14', l));
+    ctx.fillStyle = pg;
+    ctx.fillRect(px - 7, WY - 2, 14, postH);
+
+    // Underwater water tint veil fading toward lakebed
+    const wg = ctx.createLinearGradient(0, WY, 0, floorY);
+    wg.addColorStop(0, rgba(palette.water.mid, 0.34));
+    wg.addColorStop(1, rgba(palette.water.deep, 0.68));
+    ctx.fillStyle = wg;
+    ctx.fillRect(px - 7, WY, 14, postH);
+
+    // Fuzzy green moss & algae waterline band + wet vertical drip streaks
+    ctx.fillStyle = rgba(mulLight('#4F6F37', l), 0.85);
+    ctx.beginPath();
+    ctx.ellipse(px, WY + 3, 8.2, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Base bed silt mound around post foot
+    ctx.fillStyle = rgba('#1D1E18', 0.48);
+    ctx.beginPath();
+    ctx.ellipse(px, floorY - 2, 11, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Deep hazy background pondweed stalks for mid-water parallax
   const hazyWeed = mixHex('#2F4F4A', palette.water.mid, 0.45);
@@ -724,25 +768,33 @@ export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
     }
   }
 
-  // Underwater reed stems (60% alpha)
-  ctx.lineWidth = 1.8;
+  // Submerged reed bases tapering gracefully beneath the bank surface (never long bars over deep water)
+  ctx.lineWidth = 1.7;
   for (const r of REEDS) {
     const fy = depthToStageY(floorDepthAt(WILLOW_WATER, r.x));
-    ctx.strokeStyle = rgba(mulLight('#3E5A28', 0.45 + 0.55 * palette.light), 0.6);
+    const endY = Math.min(fy, WY + 46 + (r.i % 5) * 12);
+    const rg = ctx.createLinearGradient(0, WY, 0, endY);
+    rg.addColorStop(0, rgba(mulLight('#3E5A28', 0.45 + 0.55 * palette.light), 0.52));
+    rg.addColorStop(1, rgba(palette.water.mid, 0));
+    ctx.strokeStyle = rg;
     ctx.beginPath();
     ctx.moveTo(r.x, WY);
-    ctx.lineTo(r.x + r.lean * 0.4, fy);
+    ctx.quadraticCurveTo(r.x + r.lean * 0.15, (WY + endY) * 0.5, r.x + r.lean * 0.25, endY);
     ctx.stroke();
   }
 
-  // Lily pad stems down to floor
-  ctx.lineWidth = 1.2;
-  ctx.strokeStyle = rgba('#5E8F4A', 0.7);
+  // Lily pad stems gently fading down into depth
+  ctx.lineWidth = 1.1;
   for (const pad of LILY_PADS) {
     const fy = depthToStageY(floorDepthAt(WILLOW_WATER, pad.x));
+    const endY = Math.min(fy, WY + 135);
+    const lg = ctx.createLinearGradient(0, WY + 2, 0, endY);
+    lg.addColorStop(0, rgba('#5E8F4A', 0.65));
+    lg.addColorStop(1, rgba('#5E8F4A', fy <= endY ? 0.45 : 0));
+    ctx.strokeStyle = lg;
     ctx.beginPath();
     ctx.moveTo(pad.x, WY + 2);
-    ctx.quadraticCurveTo(pad.x - 6, (WY + fy) * 0.5, pad.x + 2, fy);
+    ctx.quadraticCurveTo(pad.x - 6, (WY + endY) * 0.5, pad.x + 2, endY);
     ctx.stroke();
   }
 
@@ -775,66 +827,117 @@ export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
  */
 export function drawWillowSurfacePlants(ctx, palette, animTime, wave = 1.0, sway = 1.0) {
   ctx.save();
+  const l = 0.48 + 0.52 * palette.light;
 
-  // 30 swaying reeds & cattails above surface
+  // Swaying curved reeds, flat marsh blades, and velvety cattails
+  ctx.lineCap = 'round';
   for (const r of REEDS) {
-    const angle = Math.sin(0.8 * animTime + r.phase) * 0.12 * sway;
+    const angle = Math.sin(0.8 * animTime + r.phase) * 0.11 * sway;
     const tipX = r.x + r.lean + Math.sin(angle) * r.h;
     const tipY = WY - r.h * Math.cos(angle);
+    const midX = r.x + (tipX - r.x) * 0.42;
+    const midY = WY - r.h * 0.52;
 
-    ctx.strokeStyle = mulLight('#6E8B3D', palette.light);
-    ctx.lineWidth = 2;
+    // Dark soft reed outline + shaded olive stem
+    ctx.strokeStyle = rgba('#203116', 0.55);
+    ctx.lineWidth = r.cattail ? 3.0 : 2.3;
     ctx.beginPath();
     ctx.moveTo(r.x, WY + 2);
-    ctx.quadraticCurveTo(r.x + (tipX - r.x) * 0.4, WY - r.h * 0.5, tipX, tipY);
+    ctx.quadraticCurveTo(midX, midY, tipX, tipY);
     ctx.stroke();
 
+    ctx.strokeStyle = mulLight(r.i % 2 === 0 ? '#6A8A3C' : '#7E9D49', l);
+    ctx.lineWidth = r.cattail ? 2.0 : 1.5;
+    ctx.stroke();
+
+    // Secondary curving marsh leaf blade beside base
+    if (r.blade) {
+      const bTipX = r.x + r.lean * 1.45 + (r.i % 2 === 0 ? 11 : -11);
+      const bTipY = WY - r.h * 0.56;
+      ctx.strokeStyle = mulLight('#557732', l);
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(r.x, WY + 1);
+      ctx.quadraticCurveTo(r.x + (bTipX - r.x) * 0.35, WY - r.h * 0.45, bTipX, bTipY);
+      ctx.stroke();
+    }
+
     if (r.cattail) {
-      const cx = r.x + (tipX - r.x) * 0.78;
-      const cy = WY - r.h * 0.78;
-      ctx.fillStyle = mulLight('#6B4A2E', palette.light);
+      const t = 0.74;
+      const cx = (1 - t) * (1 - t) * r.x + 2 * (1 - t) * t * midX + t * t * tipX;
+      const cy = (1 - t) * (1 - t) * (WY + 2) + 2 * (1 - t) * t * midY + t * t * tipY;
+      ctx.fillStyle = mulLight('#5A3B22', l);
+      ctx.strokeStyle = rgba('#2A1A0E', 0.65);
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.roundRect(cx - 2.5, cy - 8, 5, 16, 2.5);
+      ctx.roundRect(cx - 2.8, cy - 9, 5.6, 17, 2.8);
       ctx.fill();
-      ctx.strokeStyle = rgba('#A97B50', 0.65);
-      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.strokeStyle = rgba(mulLight('#B58456', l), 0.72);
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(cx - 1, cy - 6);
-      ctx.lineTo(cx - 1, cy + 5);
+      ctx.moveTo(cx - 1.1, cy - 6.5);
+      ctx.lineTo(cx - 1.1, cy + 5.5);
       ctx.stroke();
     }
   }
 
-  // 7 bobbing lily pads (3 with water lilies)
+  // Scalloped veined lily pads & layered pink-and-cream water lilies
   for (const pad of LILY_PADS) {
     const py = surfaceY(pad.x, animTime, wave);
     ctx.save();
     ctx.translate(pad.x, py);
 
-    ctx.fillStyle = mulLight('#4E8F4A', palette.light);
+    // Subtle water shadow ellipse
+    ctx.fillStyle = rgba('#183635', 0.34);
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5, pad.rx + 1.5, pad.ry + 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rich green notched pad with pale center-to-rim gradient
+    const pg = ctx.createRadialGradient(0, -0.4, 1, 0, 0, pad.rx);
+    pg.addColorStop(0, mulLight('#6EA657', l));
+    pg.addColorStop(0.75, mulLight('#488240', l));
+    pg.addColorStop(1, mulLight('#346331', l));
+    ctx.fillStyle = pg;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.ellipse(0, 0, pad.rx, pad.ry, 0, pad.notchAngle, Math.PI * 2 + pad.notchAngle - 0.35);
+    ctx.ellipse(0, 0, pad.rx, pad.ry, 0, pad.notchAngle, Math.PI * 2 + pad.notchAngle - 0.36);
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = mulLight('#79B86A', palette.light);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(0, -0.5, pad.rx, pad.ry * 0.85, 0, Math.PI, Math.PI * 2);
+    ctx.strokeStyle = rgba(mulLight('#8EC775', l), 0.82);
+    ctx.lineWidth = 0.9;
     ctx.stroke();
 
     if (pad.hasFlower) {
-      for (let p = 0; p < 8; p++) {
-        const a = (p / 8) * Math.PI - Math.PI;
-        ctx.fillStyle = p % 2 === 0 ? '#F4A6C0' : '#FBD3E0';
+      // Back cream/rose sepals + front cupped petals + glowing golden stamen center
+      const outerPetals = 7;
+      for (let p = 0; p < outerPetals; p++) {
+        const ang = -Math.PI + (p / (outerPetals - 1)) * Math.PI;
+        const px = Math.cos(ang) * 5.2;
+        const pyOff = Math.sin(ang) * 2.2 - 2.6;
+        ctx.fillStyle = p % 2 === 0 ? '#E88EB0' : '#FAD5E4';
+        ctx.strokeStyle = rgba('#8E4663', 0.45);
+        ctx.lineWidth = 0.6;
         ctx.beginPath();
-        ctx.ellipse(Math.cos(a) * 4, Math.sin(a) * 3 - 2, 3, 1.5, a, 0, Math.PI * 2);
+        ctx.ellipse(px, pyOff, 3.6, 1.8, ang * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      for (let p = 0; p < 5; p++) {
+        const ang = -Math.PI * 0.88 + (p / 4) * Math.PI * 0.76;
+        const px = Math.cos(ang) * 3.0;
+        const pyOff = Math.sin(ang) * 1.4 - 4.0;
+        ctx.fillStyle = p % 2 === 0 ? '#FFF2F7' : '#F8BBD0';
+        ctx.beginPath();
+        ctx.ellipse(px, pyOff, 2.5, 1.4, ang * 0.4, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = '#FFD45A';
+      ctx.fillStyle = '#FFD54F';
       ctx.beginPath();
-      ctx.arc(0, -2.5, 2, 0, Math.PI * 2);
+      ctx.arc(0, -4.1, 2.1, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -848,115 +951,236 @@ export function drawWillowSurfacePlants(ctx, palette, animTime, wave = 1.0, sway
  */
 export function drawWillowDockForeground(ctx, palette, minute, catches = []) {
   const l = 0.45 + 0.55 * palette.light;
+  const lanternLit = minute >= 1020 || minute < 420;
   ctx.save();
 
-  // Three pilings at x 30, 105, 180 down to the lakebed
+  // Above-water timber piling heads meeting dock underside (x 30, 105, 180)
   for (const px of [30, 105, 180]) {
-    const floorY = depthToStageY(floorDepthAt(WILLOW_WATER, px));
-    ctx.fillStyle = mulLight('#5A3B28', l);
-    ctx.fillRect(px - 6, 280, 12, Math.max(20, floorY - 280));
-    ctx.fillStyle = rgba('#3D3A26', 0.85);
-    ctx.fillRect(px - 6, WY + 2, 12, Math.max(10, floorY - WY - 2));
-    // Fuzzy algae band at waterline
-    ctx.fillStyle = rgba('#4F6B3A', 0.8);
-    ctx.fillRect(px - 7, WY - 2, 14, 7);
+    const pg = ctx.createLinearGradient(px - 7, 0, px + 7, 0);
+    pg.addColorStop(0, mulLight('#3B271A', l));
+    pg.addColorStop(0.35, mulLight('#684630', l));
+    pg.addColorStop(1, mulLight('#301F15', l));
+    ctx.fillStyle = pg;
+    ctx.fillRect(px - 7, 274, 14, 10);
+    ctx.fillStyle = rgba('#4F6B3A', 0.82);
+    ctx.beginPath();
+    ctx.ellipse(px, 281, 8, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Front fascia (y 274..282)
-  ctx.fillStyle = mulLight('#6A4430', l);
-  ctx.fillRect(0, 272, 210, 10);
+  // Front chamfered dock fascia beam with deep shadow & wood grain
+  const fg = ctx.createLinearGradient(0, 271, 0, 282);
+  fg.addColorStop(0, mulLight('#4A2E1E', l));
+  fg.addColorStop(0.35, mulLight('#6D452D', l));
+  fg.addColorStop(1, mulLight('#382216', l));
+  ctx.fillStyle = fg;
+  ctx.fillRect(0, 271, 211, 10);
+  ctx.strokeStyle = rgba('#25160E', 0.75);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0, 271, 211, 10);
 
-  // 9 wooden boards across x 0..210, top y 268
-  for (let i = 0; i < 9; i++) {
-    const bx = i * 24;
-    const bw = Math.min(22, 210 - bx);
+  // 10 weathered timber deck planks with wood grain, nail heads, and dusk/lantern top highlights
+  const plankColors = ['#8B5A3C', '#966343', '#7E5035', '#905E3E'];
+  for (let i = 0; i < 10; i++) {
+    const bx = i * 21;
+    const bw = Math.min(19.5, 210 - bx);
     if (bw <= 0) break;
-    ctx.fillStyle = mulLight('#8A5A3C', l);
-    ctx.fillRect(bx, 268, bw, 6);
-    ctx.fillStyle = mulLight('#B07A52', l);
-    ctx.fillRect(bx, 268, bw, 1.5);
-    ctx.fillStyle = mulLight('#3E2A1E', l);
-    ctx.fillRect(bx + bw, 268, 2, 14);
+    const baseHex = mulLight(plankColors[i % plankColors.length], l);
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(bx, 267, bw, 6);
+
+    // Warm edge highlight (stronger under the brass lantern x < 90)
+    const warmBoost = lanternLit && bx < 105 ? 0.35 : 0.14;
+    ctx.fillStyle = mixHex(mulLight('#C48A5A', l), '#FFD282', warmBoost);
+    ctx.fillRect(bx, 267, bw, 1.5);
+
+    // Wood grain stroke + dark plank seam
+    ctx.strokeStyle = rgba(mulLight('#523220', l), 0.52);
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(bx + 2, 270);
+    ctx.lineTo(bx + bw - 3, 270);
+    ctx.stroke();
+
+    // Twin nail heads
+    ctx.fillStyle = mulLight('#2B1D16', l);
+    ctx.beginPath();
+    ctx.arc(bx + 3, 269.5, 0.9, 0, Math.PI * 2);
+    ctx.arc(bx + bw - 3, 269.5, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Seam shadow notch
+    ctx.fillStyle = mulLight('#2F1D13', l);
+    ctx.fillRect(bx + bw, 267, 1.5, 14);
   }
 
-  // Lantern post at x 18 up to y 190
-  ctx.fillStyle = mulLight('#4A3222', l);
-  ctx.fillRect(15, 190, 6, 78);
+  // Tall notched timber lantern post + diagonal brace (x = 18, top y = 148)
+  const postGrad = ctx.createLinearGradient(14, 0, 23, 0);
+  postGrad.addColorStop(0, mulLight('#3B2619', l));
+  postGrad.addColorStop(0.5, mulLight('#5D3D29', l));
+  postGrad.addColorStop(1, mulLight('#2C1C12', l));
+  ctx.fillStyle = postGrad;
+  ctx.fillRect(14, 148, 8, 120);
+  ctx.strokeStyle = rgba('#1E130C', 0.72);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(14, 148, 8, 120);
+  // Post cap & cross arm
+  ctx.fillStyle = mulLight('#4A3020', l);
+  ctx.fillRect(12, 145, 12, 4);
+  ctx.fillRect(14, 152, 34, 5);
+  ctx.strokeRect(14, 152, 34, 5);
+  // Diagonal support brace
+  ctx.strokeStyle = mulLight('#4A3020', l);
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(18, 192);
-  ctx.lineTo(40, 192);
-  ctx.lineTo(40, 198);
-  ctx.strokeStyle = mulLight('#4A3222', l);
-  ctx.lineWidth = 3;
+  ctx.moveTo(21, 173);
+  ctx.lineTo(36, 156);
   ctx.stroke();
 
-  const lanternLit = minute >= 1080 || minute < 420;
+  // Warm ambient amber lantern halo washing dock, creel & Wren's shoulder
   if (lanternLit) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(40, 210, 2, 40, 210, 90);
-    g.addColorStop(0, rgba('#FFC46B', 0.45));
-    g.addColorStop(0.5, rgba('#FFC46B', 0.14));
+    const g = ctx.createRadialGradient(42, 174, 3, 42, 178, 118);
+    g.addColorStop(0, rgba('#FFE08A', 0.56));
+    g.addColorStop(0.28, rgba('#FFAE48', 0.24));
+    g.addColorStop(0.65, rgba('#FF9B38', 0.08));
     g.addColorStop(1, rgba('#FFC46B', 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(40, 210, 90, 0, Math.PI * 2);
+    ctx.arc(42, 178, 118, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Hanging lantern body (14 x 18)
-  ctx.fillStyle = lanternLit ? '#FFC46B' : mulLight('#8FA5B8', l);
-  ctx.fillRect(33, 201, 14, 18);
-  ctx.strokeStyle = mulLight('#C9A04A', l);
-  ctx.lineWidth = 2;
-  ctx.strokeRect(33, 201, 14, 18);
+  // Hanging brass hook & chain
+  ctx.strokeStyle = mulLight('#2D2018', l);
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(31, 201);
-  ctx.lineTo(40, 196);
-  ctx.lineTo(49, 201);
-  ctx.closePath();
-  ctx.fillStyle = mulLight('#C9A04A', l);
+  ctx.moveTo(42, 157);
+  ctx.lineTo(42, 165);
+  ctx.stroke();
+
+  // Detailed brass & glass oil lantern (x ~ 34..50, y ~ 166..190)
+  const brassDark = mulLight('#8A6624', l);
+  const brassLit = mulLight('#E2B857', l);
+  // Lantern glass body
+  const glassGrad = ctx.createRadialGradient(42, 178, 1, 42, 178, 10);
+  if (lanternLit) {
+    glassGrad.addColorStop(0, '#FFF8D4');
+    glassGrad.addColorStop(0.55, '#FFB84A');
+    glassGrad.addColorStop(1, '#D67824');
+  } else {
+    glassGrad.addColorStop(0, '#CFE2EC');
+    glassGrad.addColorStop(1, mulLight('#7D95A5', l));
+  }
+  ctx.fillStyle = glassGrad;
+  ctx.beginPath();
+  ctx.roundRect(35, 169, 14, 17, 2.5);
   ctx.fill();
 
-  // Woven creel basket at x 52..78, y 246..268
-  ctx.fillStyle = mulLight('#B08A52', l);
+  // Brass frame, side cage struts, dome cap, base saucer
+  ctx.strokeStyle = brassDark;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(35, 169, 14, 17);
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(52, 248, 26, 20, 4);
+  ctx.moveTo(39, 169);
+  ctx.lineTo(39, 186);
+  ctx.moveTo(45, 169);
+  ctx.lineTo(45, 186);
+  ctx.stroke();
+
+  ctx.fillStyle = brassLit;
+  ctx.beginPath();
+  ctx.moveTo(32, 169);
+  ctx.lineTo(42, 163);
+  ctx.lineTo(52, 169);
+  ctx.closePath();
   ctx.fill();
-  ctx.strokeStyle = mulLight('#8A6A3A', l);
-  ctx.lineWidth = 1.2;
-  for (let y = 253; y <= 264; y += 5) {
+  ctx.strokeStyle = brassDark;
+  ctx.stroke();
+
+  ctx.fillStyle = brassLit;
+  ctx.fillRect(33, 186, 18, 3.5);
+  ctx.strokeRect(33, 186, 18, 3.5);
+
+  // Inner teardrop wick flame
+  if (lanternLit) {
+    ctx.fillStyle = '#FFFCE6';
     ctx.beginPath();
-    ctx.moveTo(53, y);
+    ctx.ellipse(42, 178, 2.2, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hand-woven rattan wicker creel basket (x = 46..78, y = 244..268)
+  const creelGrad = ctx.createLinearGradient(46, 245, 78, 267);
+  creelGrad.addColorStop(0, mulLight('#C79E5C', l));
+  creelGrad.addColorStop(0.6, mulLight('#A47C42', l));
+  creelGrad.addColorStop(1, mulLight('#7C5B2E', l));
+  ctx.fillStyle = creelGrad;
+  ctx.strokeStyle = rgba('#2B1D12', 0.78);
+  ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  ctx.roundRect(46, 247, 31, 20, 4.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Basketweave horizontal & vertical cane slats + leather shoulder strap
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = rgba(mulLight('#6E4E24', l), 0.72);
+  ctx.lineWidth = 1.0;
+  for (let y = 251; y <= 264; y += 4.5) {
+    ctx.beginPath();
+    ctx.moveTo(46, y);
     ctx.lineTo(77, y);
     ctx.stroke();
   }
-  for (let x = 58; x <= 72; x += 6) {
+  for (let x = 51; x <= 73; x += 5.5) {
     ctx.beginPath();
-    ctx.moveTo(x, 249);
+    ctx.moveTo(x, 247);
     ctx.lineTo(x, 267);
     ctx.stroke();
   }
-  // Lid
-  ctx.fillStyle = shadeHex(mulLight('#B08A52', l), 0.12);
-  ctx.beginPath();
-  ctx.roundRect(50, 245, 30, 5, 2);
-  ctx.fill();
+  ctx.restore();
 
-  // Up to 3 tiny fish tails sticking out when the day has catches
-  const tailColors = ['#C9B24A', '#C98A3A', '#7CC0A8'];
+  // Up to 3 painted fish tails sticking out when the day has catches (drawn before front rim of lid!)
+  const tailColors = ['#7CC0A8', '#D89238', '#C9B24A'];
   const shown = Math.min(3, catches.length);
   for (let i = 0; i < shown; i++) {
-    const tx = 58 + i * 7;
-    ctx.fillStyle = tailColors[i % tailColors.length];
+    const tx = 53 + i * 7.5;
+    const tCol = tailColors[i % tailColors.length];
+    ctx.fillStyle = mulLight(tCol, l);
+    ctx.strokeStyle = rgba('#2B1D12', 0.65);
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
     ctx.moveTo(tx, 246);
-    ctx.lineTo(tx - 4, 238);
-    ctx.lineTo(tx + 4, 240);
+    ctx.lineTo(tx - 4.5, 236 + (i % 2) * 2);
+    ctx.lineTo(tx, 239 + (i % 2) * 2);
+    ctx.lineTo(tx + 4.5, 236 + (i % 2) * 2);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
   }
+
+  // Slightly ajar wicker lid + leather buckle strap
+  ctx.save();
+  ctx.translate(45, 245);
+  ctx.rotate(-0.08);
+  ctx.fillStyle = mulLight('#BA8E4E', l);
+  ctx.strokeStyle = rgba('#2B1D12', 0.78);
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(0, -1, 33, 5.5, 2.2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = mulLight('#5E3B22', l);
+  ctx.fillRect(60, 248, 4.5, 8);
+  ctx.fillStyle = '#D8B45A';
+  ctx.fillRect(60.6, 252, 3.3, 2.2);
 
   ctx.restore();
 }

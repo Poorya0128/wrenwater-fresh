@@ -1,7 +1,7 @@
 // Paints the water surface wave, sky/shore reflections, glitter path, and ripples (§3.7).
 
 import { createRandom, hashSeed } from '../core/seeded-random.js';
-import { mixHex, rgba } from '../core/color-kit.js';
+import { lightenHex, mixHex, rgba } from '../core/color-kit.js';
 import { STAGE_WIDTH, WY } from '../data/waters.js';
 
 const GLITTER_MAIN = (() => {
@@ -144,24 +144,32 @@ export function drawGlitterPath(ctx, palette, waterId, animTime, weatherId) {
 export function drawSurfaceLineAndRipples(ctx, palette, waterId, animTime, wave, ripples = []) {
   ctx.save();
   if (waterId !== 'frostlight') {
+    const meniscus = ctx.createLinearGradient(0, WY - 3, 0, WY + 6);
+    meniscus.addColorStop(0, rgba(lightenHex(palette.water.surface, 0.4), 0));
+    meniscus.addColorStop(0.45, rgba(lightenHex(palette.water.surface, 0.45), 0.36));
+    meniscus.addColorStop(0.75, rgba(palette.water.mid, 0.28));
+    meniscus.addColorStop(1, rgba(palette.water.mid, 0));
+    ctx.fillStyle = meniscus;
+    ctx.fillRect(0, WY - 3, STAGE_WIDTH, 9);
+
     ctx.beginPath();
     for (let x = 0; x <= STAGE_WIDTH; x += 8) {
       const y = surfaceY(x, animTime, wave);
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = rgba(palette.rim, 0.7);
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(lightenHex(palette.rim, 0.32), 0.86);
+    ctx.lineWidth = 2.0;
     ctx.stroke();
 
     ctx.beginPath();
     for (let x = 0; x <= STAGE_WIDTH; x += 8) {
-      const y = surfaceY(x, animTime, wave) + 1.5;
+      const y = surfaceY(x, animTime, wave) + 1.8;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = rgba(palette.water.deep, 0.25);
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(palette.water.deep, 0.42);
+    ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
