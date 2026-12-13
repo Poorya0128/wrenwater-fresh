@@ -9,42 +9,120 @@ import { surfaceY } from './water-surface.js';
 const WILLOW_WATER = waterById('willow');
 
 const MID_TREES = (() => {
-  const rng = createRandom(hashSeed('willow-v3', 'mid-trees'));
+  const rng = createRandom(hashSeed('willow-v4', 'mid-trees'));
   const clusters = [];
-  for (let i = 0; i < 20; i++) {
-    const x = 14 + i * 24 + rng.range(-9, 9);
+  let cursorX = 18;
+  while (cursorX < STAGE_WIDTH - 20) {
+    // Leave clean sunset valley horizon gap between x=440 and x=650
+    if (cursorX > 445 && cursorX < 645) {
+      cursorX = 648;
+      continue;
+    }
+    const roll = rng.next();
+    const kind = roll < 0.28 ? 'spire' : roll < 0.68 ? 'oak' : 'thicket';
+    const rx = kind === 'spire' ? rng.range(8, 12) : kind === 'oak' ? rng.range(16, 26) : rng.range(11, 18);
+    const ry = kind === 'spire' ? rng.range(24, 38) : kind === 'oak' ? rng.range(12, 20) : rng.range(7, 11);
     clusters.push({
-      x,
-      rx: rng.range(13, 25),
-      ry: rng.range(9, 18),
+      x: cursorX + rng.range(-5, 5),
+      kind,
+      rx,
+      ry,
+      lean: rng.range(-3, 3),
       shiftY: rng.range(-2, 4),
-      lobeCount: rng.int(3, 5),
-      seed: i * 17,
+      lobeCount: rng.int(4, 6),
+      hueShift: rng.range(-0.14, 0.16),
+      seed: clusters.length * 19,
     });
+    cursorX += rng.range(20, 36);
   }
   return clusters;
 })();
 
 const WILLOW_TREES = [
-  { x: 706, h: 86, w: 0.78, strands: buildWillowStrands(706, 86, 0.78, 0) },
-  { x: 828, h: 122, w: 1.05, strands: buildWillowStrands(828, 122, 1.05, 1) },
-  { x: 928, h: 108, w: 0.94, strands: buildWillowStrands(928, 108, 0.94, 2) },
+  {
+    id: 'sapling',
+    x: 696,
+    h: 84,
+    w: 0.78,
+    lean: -12,
+    crownProfile: [
+      [-18, -2, 16, 13, 0],
+      [12, 4, 15, 11, 0],
+      [-26, 8, 13, 10, 1],
+      [4, -8, 18, 14, 2],
+      [-12, -12, 14, 11, 2],
+      [-20, -18, 12, 9, 3],
+    ],
+    boughs: [
+      { cx: -14, cy: -14, tx: -30, ty: -8 },
+      { cx: 6, cy: -16, tx: 22, ty: -6 },
+      { cx: -6, cy: -22, tx: -12, ty: -28 },
+    ],
+    strands: buildWillowStrands(696, 84, 0.78, 0, -12, 24),
+  },
+  {
+    id: 'elder',
+    x: 822,
+    h: 126,
+    w: 1.08,
+    lean: 6,
+    crownProfile: [
+      [-32, 10, 22, 16, 0],
+      [28, 12, 21, 15, 0],
+      [-12, 14, 26, 17, 1],
+      [14, 8, 22, 15, 1],
+      [-28, -5, 20, 15, 1],
+      [24, -4, 19, 14, 2],
+      [-6, -12, 24, 17, 2],
+      [12, -16, 18, 13, 3],
+      [-18, -20, 15, 11, 3],
+      [2, -25, 14, 10, 3],
+    ],
+    boughs: [
+      { cx: -22, cy: -8, tx: -40, ty: -14 },
+      { cx: 18, cy: -10, tx: 36, ty: -8 },
+      { cx: -8, cy: -18, tx: -16, ty: -30 },
+      { cx: 10, cy: -16, tx: 20, ty: -28 },
+    ],
+    strands: buildWillowStrands(822, 126, 1.08, 1, 6, 36),
+  },
+  {
+    id: 'tall-bank',
+    x: 932,
+    h: 112,
+    w: 0.94,
+    lean: -7,
+    crownProfile: [
+      [-24, 12, 20, 14, 0],
+      [14, 10, 22, 16, 0],
+      [-18, -4, 19, 15, 1],
+      [8, -2, 21, 15, 1],
+      [-8, -15, 17, 12, 2],
+      [12, -14, 16, 12, 2],
+      [-14, -22, 13, 9, 3],
+    ],
+    boughs: [
+      { cx: -16, cy: -8, tx: -32, ty: -12 },
+      { cx: 12, cy: -8, tx: 26, ty: -4 },
+      { cx: -2, cy: -18, tx: -8, ty: -26 },
+    ],
+    strands: buildWillowStrands(932, 112, 0.94, 2, -7, 30),
+  },
 ];
 
-function buildWillowStrands(tx, h, wScale, idx) {
-  const rng = createRandom(hashSeed('willow-v2', 'tree', idx));
-  const colors = ['#487236', '#659344', '#38582B', '#7EA44D'];
+function buildWillowStrands(tx, h, wScale, idx, leanX = 0, count = 30) {
+  const rng = createRandom(hashSeed('willow-v4', 'tree', idx));
+  const colors = ['#457034', '#669444', '#345528', '#83AA4E'];
   const strands = [];
-  const count = 34;
   for (let i = 0; i < count; i++) {
-    const norm = (i / (count - 1)) * 2 - 1;
-    const archSpan = 48 * wScale;
-    const startX = tx + norm * archSpan + rng.range(-4, 4);
-    const crownCurve = Math.pow(norm, 2) * (20 * wScale);
-    const startY = 232 - h + 10 + crownCurve + rng.range(-5, 6);
-    const hangLen = h * rng.range(0.46, 0.78) * (1 - Math.abs(norm) * 0.22);
+    const norm = (i / Math.max(1, count - 1)) * 2 - 1;
+    const archSpan = 46 * wScale;
+    const startX = tx + leanX * 0.45 + norm * archSpan + rng.range(-5, 5);
+    const crownCurve = Math.pow(norm, 2) * (18 * wScale);
+    const startY = 232 - h + 12 + crownCurve + rng.range(-6, 7);
+    const hangLen = h * rng.range(0.38, 0.78) * (1 - Math.abs(norm) * 0.2);
     const endY = Math.min(231, startY + hangLen);
-    const endX = startX + norm * (12 * wScale) + rng.range(-5, 5);
+    const endX = startX + norm * (10 * wScale) + rng.range(-6, 6);
     strands.push({
       i,
       startX,
@@ -52,8 +130,8 @@ function buildWillowStrands(tx, h, wScale, idx) {
       endX,
       endY,
       color: colors[i % colors.length],
-      lightSide: norm < 0.08,
-      hasLeafTicks: i % 2 === 0,
+      lightSide: norm < 0.12,
+      hasLeafTicks: i % 2 === 0 || i % 5 === 0,
     });
   }
   return strands;
@@ -247,24 +325,48 @@ export function paintWillowMidLand(ctx, palette, weatherId) {
   ctx.fillStyle = mg;
   ctx.fill();
 
-  // Clustered painted mid-ridge tree groves with subtle warm sunlit edges
-  const treeDark = mixHex(midCol, '#243C29', 0.42);
-  const treeMid = mixHex(midCol, '#365637', 0.30);
-  const treeLit = mixHex(midCol, palette.rim || '#F4C87A', 0.24);
+  // Diverse distant hillside trees & groves (mix of spires, spreading oaks, and irregular thickets)
+  const treeDark = mixHex(midCol, '#223A27', 0.44);
+  const treeMid = mixHex(midCol, '#365A35', 0.34);
+  const treeWarm = mixHex(midCol, '#5A783C', 0.32);
+  const treeLit = mixHex(midCol, palette.rim || '#F4C87A', 0.26);
   for (const t of MID_TREES) {
     const ty = midHillY(t.x) + t.shiftY;
-    for (let l = 0; l < t.lobeCount; l++) {
-      const ox = (l - (t.lobeCount - 1) * 0.5) * t.rx * 0.48;
-      const oy = (l % 2 === 0 ? -0.35 : -0.62) * t.ry;
-      ctx.fillStyle = l === 0 ? treeDark : treeMid;
+    if (t.kind === 'spire') {
+      ctx.fillStyle = t.hueShift > 0 ? treeMid : treeDark;
       ctx.beginPath();
-      ctx.ellipse(t.x + ox, ty + oy, t.rx * 0.65, t.ry * 0.68, 0, 0, Math.PI * 2);
+      ctx.moveTo(t.x + t.lean, ty - t.ry);
+      ctx.quadraticCurveTo(t.x - t.rx * 0.85, ty - t.ry * 0.45, t.x - t.rx * 0.65, ty + 2);
+      ctx.lineTo(t.x + t.rx * 0.65, ty + 2);
+      ctx.quadraticCurveTo(t.x + t.rx * 0.9, ty - t.ry * 0.4, t.x + t.lean, ty - t.ry);
       ctx.fill();
+      ctx.fillStyle = rgba(treeLit, 0.28);
+      ctx.beginPath();
+      ctx.ellipse(t.x + t.rx * 0.18 + t.lean * 0.5, ty - t.ry * 0.58, t.rx * 0.42, t.ry * 0.32, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (t.kind === 'oak') {
+      for (let l = 0; l < t.lobeCount; l++) {
+        const ang = (l / t.lobeCount) * Math.PI * 1.4 - Math.PI * 0.7;
+        const ox = Math.sin(ang) * t.rx * 0.62 + t.lean * 0.4;
+        const oy = -Math.cos(ang) * t.ry * 0.52 - t.ry * 0.22;
+        ctx.fillStyle = l === 0 ? treeDark : l % 2 === 0 ? treeWarm : treeMid;
+        ctx.beginPath();
+        ctx.ellipse(t.x + ox, ty + oy, t.rx * (0.45 + (l % 3) * 0.1), t.ry * (0.48 + (l % 2) * 0.1), ox * 0.015, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = rgba(treeLit, 0.36);
+      ctx.beginPath();
+      ctx.ellipse(t.x + t.rx * 0.24, ty - t.ry * 0.56, t.rx * 0.42, t.ry * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      for (let l = 0; l < 3; l++) {
+        const ox = (l - 1) * t.rx * 0.55;
+        ctx.fillStyle = l === 1 ? treeMid : treeDark;
+        ctx.beginPath();
+        ctx.ellipse(t.x + ox, ty - t.ry * (l === 1 ? 0.45 : 0.25), t.rx * 0.52, t.ry * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-    ctx.fillStyle = rgba(treeLit, 0.34);
-    ctx.beginPath();
-    ctx.ellipse(t.x + t.rx * 0.22, ty - t.ry * 0.62, t.rx * 0.46, t.ry * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
   }
   drawLandRim(ctx, midHillY, palette);
 
@@ -338,67 +440,134 @@ export function paintWillowMidLand(ctx, palette, weatherId) {
   ctx.fillStyle = rbg;
   ctx.fill();
 
-  // Creek-side left shore deciduous alder & layered bank shrubs (behind dock, framing Wren cleanly)
-  const drawCreekTree = (tx, baseY, scale) => {
-    const bark = mulLight('#4B3426', palette.light);
-    ctx.fillStyle = bark;
+  // Left-shore distinct woodland trees (no cloned silhouettes!)
+  const leafDeep = landLayerColor('#2A4926', palette.haze, palette.light, 0.86);
+  const leafMid = landLayerColor('#446F35', palette.haze, palette.light, 0.86);
+  const leafOlive = landLayerColor('#6A9241', palette.haze, palette.light, 0.86);
+  const leafLit = landLayerColor('#8CAE52', palette.haze, palette.light, 0.86);
+
+  // 1. Far-left slender pale-bark birch/alder framing dock lantern cleanly
+  {
+    const tx = 16;
+    const by = 204;
+    ctx.fillStyle = mulLight('#7D6B5E', palette.light);
     ctx.beginPath();
-    ctx.moveTo(tx - 4 * scale, baseY + 2);
-    ctx.quadraticCurveTo(tx - 2.5 * scale, baseY - 26 * scale, tx - 1.5 * scale, baseY - 46 * scale);
-    ctx.lineTo(tx + 2 * scale, baseY - 46 * scale);
-    ctx.quadraticCurveTo(tx + 3 * scale, baseY - 26 * scale, tx + 4.5 * scale, baseY + 2);
+    ctx.moveTo(tx - 4, by + 2);
+    ctx.quadraticCurveTo(tx - 1, by - 36, tx + 2, by - 66);
+    ctx.lineTo(tx + 5, by - 66);
+    ctx.quadraticCurveTo(tx + 3, by - 36, tx + 4, by + 2);
     ctx.closePath();
     ctx.fill();
-
-    ctx.strokeStyle = bark;
-    ctx.lineWidth = 2.6 * scale;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(tx, baseY - 34 * scale);
-    ctx.lineTo(tx - 16 * scale, baseY - 50 * scale);
-    ctx.moveTo(tx, baseY - 38 * scale);
-    ctx.lineTo(tx + 15 * scale, baseY - 52 * scale);
-    ctx.stroke();
-
-    const leafDark = landLayerColor('#2F4C28', palette.haze, palette.light, 0.84);
-    const leafMid = landLayerColor('#477036', palette.haze, palette.light, 0.84);
-    const leafLit = landLayerColor('#769E4B', palette.haze, palette.light, 0.84);
-    const puffs = [
-      [-14, -46, 20, 15, leafDark],
-      [14, -44, 19, 14, leafDark],
-      [0, -58, 24, 18, leafMid],
-      [-10, -52, 16, 13, leafMid],
-      [12, -52, 16, 13, leafLit],
-      [3, -64, 15, 11, leafLit],
-    ];
-    for (const [ox, oy, rx, ry, col] of puffs) {
+    ctx.strokeStyle = rgba('#3A2E25', 0.55);
+    ctx.lineWidth = 1.2;
+    for (const ky of [-18, -32, -48]) {
+      ctx.beginPath();
+      ctx.moveTo(tx - 1, by + ky);
+      ctx.lineTo(tx + 3.5, by + ky);
+      ctx.stroke();
+    }
+    for (const [ox, oy, rx, ry, col] of [
+      [-6, -54, 15, 11, leafDeep],
+      [14, -60, 17, 12, leafMid],
+      [2, -74, 19, 14, leafMid],
+      [16, -72, 13, 10, leafLit],
+      [-2, -82, 12, 9, leafLit],
+    ]) {
       ctx.fillStyle = rgba(col, 0.94);
       ctx.beginPath();
-      ctx.ellipse(tx + ox * scale, baseY + oy * scale, rx * scale, ry * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(tx + ox, by + oy, rx, ry, ox * 0.02, 0, Math.PI * 2);
       ctx.fill();
     }
-  };
+  }
 
-  drawCreekTree(18, 204, 1.05);
-  drawCreekTree(212, 214, 0.82);
+  // 2. Left cove spreading meadow oak with crooked dark trunk, visible forks & airy multi-tone canopy
+  {
+    const tx = 224;
+    const by = 216;
+    const bark = mulLight('#4B3221', palette.light);
+    ctx.fillStyle = bark;
+    ctx.beginPath();
+    ctx.moveTo(tx - 5.5, by + 3);
+    ctx.quadraticCurveTo(tx - 4, by - 18, tx - 1, by - 34);
+    ctx.lineTo(tx + 3, by - 34);
+    ctx.quadraticCurveTo(tx + 2, by - 16, tx + 5.5, by + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = bark;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx + 1, by - 26);
+    ctx.quadraticCurveTo(tx - 10, by - 38, tx - 20, by - 42);
+    ctx.moveTo(tx + 1, by - 30);
+    ctx.quadraticCurveTo(tx + 12, by - 42, tx + 22, by - 44);
+    ctx.moveTo(tx + 1, by - 32);
+    ctx.lineTo(tx - 2, by - 48);
+    ctx.stroke();
+    for (const [ox, oy, rx, ry, col] of [
+      [-18, -42, 15, 11, leafDeep],
+      [19, -40, 16, 11, leafDeep],
+      [-8, -50, 17, 13, leafMid],
+      [10, -49, 18, 12, leafOlive],
+      [2, -60, 16, 12, leafOlive],
+      [15, -56, 12, 9, leafLit],
+      [-4, -63, 10, 8, leafLit],
+    ]) {
+      ctx.fillStyle = rgba(col, 0.94);
+      ctx.beginPath();
+      ctx.ellipse(tx + ox, by + oy, rx, ry, ox * 0.015, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
-  // Textured creekside shrubs on both left & right banks
-  const bushDark = landLayerColor('#2D4B28', palette.haze, palette.light, 0.84);
-  const bushMid = landLayerColor('#456D35', palette.haze, palette.light, 0.84);
-  const bushLit = landLayerColor('#6A9446', palette.haze, palette.light, 0.84);
-  for (const [bx, by, br] of [[52, 206, 16], [108, 208, 12], [182, 214, 14], [250, 222, 11], [696, 224, 13], [786, 232, 17], [886, 234, 16]]) {
-    ctx.fillStyle = bushDark;
+  // 3. Slim leaning waterside sapling curving delicately over the left cove bank (x ~ 266)
+  {
+    const tx = 266;
+    const by = 222;
+    ctx.strokeStyle = mulLight('#5B412D', palette.light);
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.ellipse(bx - br * 0.45, by - br * 0.25, br * 0.72, br * 0.56, 0, 0, Math.PI * 2);
-    ctx.ellipse(bx + br * 0.45, by - br * 0.2, br * 0.68, br * 0.52, 0, 0, Math.PI * 2);
+    ctx.moveTo(tx, by + 1);
+    ctx.quadraticCurveTo(tx + 6, by - 16, tx + 11, by - 30);
+    ctx.moveTo(tx + 5, by - 16);
+    ctx.lineTo(tx - 4, by - 25);
+    ctx.stroke();
+    for (const [ox, oy, rx, ry, col] of [
+      [-4, -26, 7, 5.5, leafMid],
+      [11, -30, 9.5, 6.5, leafOlive],
+      [15, -35, 6.5, 5, leafLit],
+    ]) {
+      ctx.fillStyle = rgba(col, 0.92);
+      ctx.beginPath();
+      ctx.ellipse(tx + ox, by + oy, rx, ry, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Varied irregular creekside shrubs (no repeated 3-bubble symmetry)
+  const bushSpecs = [
+    [54, 206, 16, -0.3],
+    [104, 208, 11, 0.4],
+    [176, 214, 15, -0.2],
+    [244, 222, 10, 0.25],
+    [728, 226, 14, -0.3],
+    [790, 232, 18, 0.2],
+    [886, 234, 15, -0.15],
+  ];
+  for (const [bx, by, br, skew] of bushSpecs) {
+    ctx.fillStyle = leafDeep;
+    ctx.beginPath();
+    ctx.ellipse(bx - br * 0.48, by - br * 0.22, br * 0.74, br * 0.52, skew, 0, Math.PI * 2);
+    ctx.ellipse(bx + br * 0.42, by - br * 0.18, br * 0.64, br * 0.48, -skew, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = bushMid;
+    ctx.fillStyle = leafMid;
     ctx.beginPath();
-    ctx.ellipse(bx, by - br * 0.45, br * 0.82, br * 0.62, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx + br * skew * 0.3, by - br * 0.46, br * 0.78, br * 0.56, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = rgba(bushLit, 0.78);
+    ctx.fillStyle = rgba(leafLit, 0.76);
     ctx.beginPath();
-    ctx.ellipse(bx + br * 0.18, by - br * 0.62, br * 0.48, br * 0.34, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx + br * 0.22, by - br * 0.64, br * 0.42, br * 0.28, skew * 0.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -448,14 +617,48 @@ export function paintWillowMidLand(ctx, palette, weatherId) {
  */
 export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
   const lightX = palette.celestial.lightX;
+  const tones = [
+    landLayerColor('#284620', palette.haze, palette.light, 0.86),
+    landLayerColor('#3D642D', palette.haze, palette.light, 0.86),
+    landLayerColor('#59843D', palette.haze, palette.light, 0.86),
+    landLayerColor('#88AC4F', palette.haze, palette.light, 0.86),
+  ];
+
   ctx.save();
+
+  // Companion back-bank red-alder accent peeking between Willow 1 & Willow 2 (x ~ 762)
+  {
+    const ax = 762;
+    const ay = 229;
+    ctx.strokeStyle = mulLight('#4B3322', palette.light);
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ax, ay + 2);
+    ctx.quadraticCurveTo(ax + 3, ay - 26, ax - 2, ay - 46);
+    ctx.stroke();
+    for (const [ox, oy, rx, ry, tIdx] of [
+      [-10, -42, 13, 10, 0],
+      [10, -44, 14, 10, 1],
+      [0, -54, 15, 11, 2],
+      [6, -60, 10, 8, 3],
+    ]) {
+      ctx.fillStyle = rgba(tones[tIdx], 0.92);
+      ctx.beginPath();
+      ctx.ellipse(ax + ox, ay + oy, rx, ry, ox * 0.02, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   for (const tree of WILLOW_TREES) {
     const bankBaseY = 232;
     const sc = tree.w || 1;
+    const leanX = tree.lean || 0;
     const trunkDark = mulLight('#3B271C', palette.light);
-    const trunkMid = mulLight('#583B28', palette.light);
-    const trunkRim = mulLight('#7D5838', palette.light);
-    const topY = bankBaseY - tree.h * 0.70;
+    const trunkMid = mulLight('#5B3D29', palette.light);
+    const trunkRim = mulLight('#835C3C', palette.light);
+    const topY = bankBaseY - tree.h * 0.72;
+    const forkX = tree.x + leanX * 0.45;
 
     // Ground bank shadow pool
     ctx.fillStyle = rgba('#1D2E1A', 0.24);
@@ -463,88 +666,69 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     ctx.ellipse(tree.x + 2, bankBaseY + 2, 26 * sc, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Gnarled curved bark trunk + flared surface roots
+    // Unique curved gnarled bark trunk & flared surface roots per willow
     ctx.fillStyle = trunkDark;
     ctx.beginPath();
-    ctx.moveTo(tree.x - 11 * sc, bankBaseY + 5);
-    ctx.quadraticCurveTo(tree.x - 5 * sc, bankBaseY - tree.h * 0.18, tree.x - 4.5 * sc, topY + 12);
-    ctx.lineTo(tree.x + 4 * sc, topY + 12);
-    ctx.quadraticCurveTo(tree.x + 5 * sc, bankBaseY - tree.h * 0.22, tree.x + 12 * sc, bankBaseY + 5);
+    ctx.moveTo(tree.x - 10 * sc, bankBaseY + 5);
+    ctx.quadraticCurveTo(tree.x - 4 * sc + leanX * 0.15, bankBaseY - tree.h * 0.24, forkX - 4 * sc, topY + 12);
+    ctx.lineTo(forkX + 4 * sc, topY + 12);
+    ctx.quadraticCurveTo(tree.x + 5 * sc + leanX * 0.2, bankBaseY - tree.h * 0.26, tree.x + 11 * sc, bankBaseY + 5);
     ctx.closePath();
     ctx.fill();
 
-    // Sun-side warm bark strip & grain
     ctx.strokeStyle = trunkMid;
-    ctx.lineWidth = 2.2 * sc;
+    ctx.lineWidth = 2.0 * sc;
     ctx.beginPath();
-    ctx.moveTo(tree.x - 2 * sc, bankBaseY + 2);
-    ctx.quadraticCurveTo(tree.x - 1.5 * sc, bankBaseY - tree.h * 0.3, tree.x - 1 * sc, topY + 14);
+    ctx.moveTo(tree.x - 1.5 * sc, bankBaseY + 2);
+    ctx.quadraticCurveTo(tree.x + leanX * 0.2, bankBaseY - tree.h * 0.3, forkX - 1 * sc, topY + 14);
     ctx.stroke();
-    ctx.strokeStyle = rgba(trunkRim, 0.55);
+    ctx.strokeStyle = rgba(trunkRim, 0.56);
     ctx.lineWidth = 1.2 * sc;
     ctx.beginPath();
-    ctx.moveTo(tree.x - 4 * sc, bankBaseY + 2);
-    ctx.quadraticCurveTo(tree.x - 3.5 * sc, bankBaseY - tree.h * 0.28, tree.x - 3 * sc, topY + 16);
+    ctx.moveTo(tree.x - 3.5 * sc, bankBaseY + 2);
+    ctx.quadraticCurveTo(tree.x - 2 * sc + leanX * 0.2, bankBaseY - tree.h * 0.28, forkX - 2.8 * sc, topY + 16);
     ctx.stroke();
 
-    // Spreading gnarled primary + forked limbs
+    // Custom branching limbs visible cleanly through airy crown gaps
     ctx.strokeStyle = trunkDark;
     ctx.lineCap = 'round';
-    ctx.lineWidth = 4.2 * sc;
+    ctx.lineWidth = 3.8 * sc;
     ctx.beginPath();
-    ctx.moveTo(tree.x, topY + 16);
-    ctx.quadraticCurveTo(tree.x - 18 * sc, topY - 4, tree.x - 34 * sc, topY - 12);
-    ctx.moveTo(tree.x, topY + 14);
-    ctx.quadraticCurveTo(tree.x + 18 * sc, topY - 6, tree.x + 32 * sc, topY - 10);
-    ctx.moveTo(tree.x, topY + 14);
-    ctx.quadraticCurveTo(tree.x - 3 * sc, topY - 12, tree.x + 2 * sc, topY - 22);
+    for (const b of tree.boughs) {
+      ctx.moveTo(forkX, topY + 14);
+      ctx.quadraticCurveTo(forkX + b.cx * sc, topY + b.cy * sc, forkX + b.tx * sc, topY + b.ty * sc);
+    }
     ctx.stroke();
 
-    // Multi-tier sculpted canopy clusters in 4 tones (never one flat oval)
-    const domeY = bankBaseY - tree.h + 16;
-    const deepLeaf = landLayerColor('#2B4922', palette.haze, palette.light, 0.86);
-    const shadeLeaf = landLayerColor('#3D612D', palette.haze, palette.light, 0.86);
-    const midLeaf = landLayerColor('#55813C', palette.haze, palette.light, 0.86);
-    const litLeaf = landLayerColor('#86A94D', palette.haze, palette.light, 0.86);
-    const crownSway = 2.2 * sway * Math.sin(0.7 * animTime + tree.x * 0.02);
+    // Asymmetrical painterly 4-tone foliage lobes (unique per tree!)
+    const domeY = bankBaseY - tree.h + 18;
+    const crownSway = 2.0 * sway * Math.sin(0.7 * animTime + tree.x * 0.02);
     const litSign = lightX < tree.x ? -1 : 1;
 
-    const puffs = [
-      [-26, 8, 28, 21, deepLeaf],
-      [26, 10, 27, 20, deepLeaf],
-      [0, 12, 34, 22, shadeLeaf],
-      [-22, -4, 25, 19, shadeLeaf],
-      [20, -2, 24, 18, shadeLeaf],
-      [0, -8, 30, 22, midLeaf],
-      [litSign * 14, -14, 24, 17, midLeaf],
-      [-litSign * 14, -10, 18, 13, midLeaf],
-      [litSign * 18, -18, 17, 12, litLeaf],
-      [litSign * 4, -22, 16, 11, litLeaf],
-    ];
-    for (const [ox, oy, rx, ry, col] of puffs) {
-      ctx.fillStyle = rgba(col, 0.94);
+    for (const [ox, oy, rx, ry, tIdx] of tree.crownProfile) {
+      ctx.fillStyle = rgba(tones[tIdx], 0.94);
       ctx.beginPath();
-      ctx.ellipse(tree.x + ox * sc + crownSway, domeY + oy * sc, rx * sc, ry * sc, ox * 0.008, 0, Math.PI * 2);
+      ctx.ellipse(forkX + ox * sc + crownSway, domeY + oy * sc, rx * sc, ry * sc, ox * 0.012, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Fine painted outer rim highlight wisps on the sunlit canopy dome
-    ctx.strokeStyle = rgba(palette.rim || '#F4CA74', 0.34);
-    ctx.lineWidth = 1.4;
+    // Subtle sunlit rim arcs hugging irregular top lobes
+    ctx.strokeStyle = rgba(palette.rim || '#F4CA74', 0.32);
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(tree.x + litSign * 12 * sc + crownSway, domeY - 12 * sc, 22 * sc, -Math.PI * 0.85, -Math.PI * 0.15);
+    ctx.arc(forkX + litSign * 10 * sc + crownSway, domeY - 14 * sc, 16 * sc, -Math.PI * 0.85, -Math.PI * 0.2);
     ctx.stroke();
 
-    // Cascading hanging willow vines with subtle leaf strokes
+    // Cascading hanging willow vines with varied leaf ticks
     for (const s of tree.strands) {
-      const dxSway = 3.8 * sway * Math.sin(0.7 * animTime + s.i * 0.37);
+      const dxSway = 3.6 * sway * Math.sin(0.7 * animTime + s.i * 0.37);
       const col = landLayerColor(s.color, palette.haze, palette.light, 0.86);
       const midX = (s.startX + s.endX) * 0.5 + dxSway;
       const midY = (s.startY + s.endY) * 0.5;
       const tipX = s.endX + dxSway * 1.15;
 
-      ctx.strokeStyle = rgba(col, 0.90);
-      ctx.lineWidth = 1.65;
+      ctx.strokeStyle = rgba(col, 0.88);
+      ctx.lineWidth = 1.55;
       ctx.beginPath();
       ctx.moveTo(s.startX + crownSway * 0.5, s.startY);
       ctx.quadraticCurveTo(midX, midY, tipX, s.endY);

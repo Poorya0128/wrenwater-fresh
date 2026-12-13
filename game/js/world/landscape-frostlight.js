@@ -56,17 +56,36 @@ function bankY(x) {
 }
 
 const PINES = (() => {
-  const rng = createRandom(hashSeed('frostlight-v2', 'pines'));
+  const rng = createRandom(hashSeed('frostlight-v3', 'pines'));
   const list = [];
-  // Left forest framing behind hut & edge (0..225), right dense conifers (645..955), sparing center creek view
   const xs = [10, 34, 62, 118, 146, 174, 204, 642, 672, 704, 738, 768, 798, 828, 856, 886, 916, 944];
   for (let i = 0; i < xs.length; i++) {
     const x = xs[i] + rng.range(-5, 5);
     const isTallEdge = x < 95 || x > 815;
     const baseY = bankY(x) + rng.range(1, 7);
-    const h = isTallEdge ? rng.range(72, 112) : rng.range(46, 76);
-    const w = h * rng.range(0.38, 0.48);
-    list.push({ x, baseY, h, w, tiers: isTallEdge ? 5 : 4 });
+    const h = isTallEdge ? rng.range(70, 116) : rng.range(42, 82);
+    const kind = i % 5 === 2 ? 'spruce' : i % 4 === 1 ? 'hemlock' : 'pine';
+    const w = kind === 'spruce' ? h * rng.range(0.28, 0.35) : kind === 'hemlock' ? h * rng.range(0.48, 0.58) : h * rng.range(0.38, 0.48);
+    const tiers = kind === 'spruce' ? 6 : isTallEdge ? 5 : 4;
+    const boughs = [];
+    for (let t = 0; t < tiers; t++) {
+      boughs.push({
+        lMult: rng.range(0.76, 1.18),
+        rMult: rng.range(0.76, 1.18),
+        droop: rng.range(-2, 4),
+      });
+    }
+    list.push({
+      x,
+      baseY,
+      h,
+      w,
+      kind,
+      tiers,
+      lean: rng.range(-4, 4),
+      shadeTone: i % 3,
+      boughs,
+    });
   }
   return list;
 })();
@@ -281,29 +300,50 @@ function drawMidPines(ctx, palette, weatherId) {
     snowShade = mixHex(snowShade, palette.haze, 0.3);
   }
 
-  // 1. All conifer trunks
-  ctx.fillStyle = shadeHex(pineDark, 0.42);
+  // 1. All conifer trunks (subtle natural lean)
+  ctx.strokeStyle = shadeHex(pineDark, 0.42);
+  ctx.lineWidth = 4.6;
+  ctx.lineCap = 'round';
   ctx.beginPath();
   for (const p of PINES) {
-    ctx.rect(p.x - 2.6, p.baseY - p.h * 0.16, 5.2, p.h * 0.22 + 8);
+    ctx.moveTo(p.x, p.baseY + 6);
+    ctx.lineTo(p.x + p.lean * 0.4, p.baseY - p.h * 0.22);
   }
-  ctx.fill();
+  ctx.stroke();
 
-  // 2. All dark evergreen boughs
+  // Bare winter birch trunks with frosty twigs near shore edges
+  ctx.strokeStyle = landLayerColor(palette.isNight ? '#7E95B4' : '#DCE7F2', palette.haze, palette.light, 0.72);
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (const [bx, by, bh, bLean] of [[196, 240, 46, 5], [666, 238, 52, -6]]) {
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx + bLean * 0.5, by - bh * 0.5, bx + bLean, by - bh);
+    ctx.moveTo(bx + bLean * 0.45, by - bh * 0.45);
+    ctx.lineTo(bx - 8, by - bh * 0.72);
+    ctx.moveTo(bx + bLean * 0.65, by - bh * 0.65);
+    ctx.lineTo(bx + 9, by - bh * 0.88);
+  }
+  ctx.stroke();
+
+  // 2. All dark evergreen boughs (asymmetrical natural branches per tier)
   ctx.fillStyle = pineDark;
   ctx.beginPath();
   for (const p of PINES) {
     const tiers = p.tiers || 4;
     for (let t = 0; t < tiers; t++) {
       const f = t / Math.max(1, tiers - 1);
-      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const b = p.boughs[t];
+      const cx = p.x + p.lean * f;
+      const tierBaseY = p.baseY - t * (p.h * (p.kind === 'spruce' ? 0.17 : 0.21));
       const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
       const halfW = p.w * (0.58 - f * 0.34);
-      ctx.moveTo(p.x, tierTopY);
-      ctx.quadraticCurveTo(p.x - halfW * 0.6, (tierTopY + tierBaseY) * 0.62, p.x - halfW, tierBaseY + 2);
-      ctx.quadraticCurveTo(p.x - halfW * 0.35, tierBaseY - 2, p.x, tierBaseY + 1);
-      ctx.quadraticCurveTo(p.x + halfW * 0.35, tierBaseY - 2, p.x + halfW, tierBaseY + 2);
-      ctx.quadraticCurveTo(p.x + halfW * 0.6, (tierTopY + tierBaseY) * 0.62, p.x, tierTopY);
+      const lw = halfW * b.lMult;
+      const rw = halfW * b.rMult;
+      ctx.moveTo(cx, tierTopY);
+      ctx.quadraticCurveTo(cx - lw * 0.58, (tierTopY + tierBaseY) * 0.62, cx - lw, tierBaseY + 2 + b.droop);
+      ctx.quadraticCurveTo(cx - lw * 0.35, tierBaseY - 2, cx, tierBaseY + 1);
+      ctx.quadraticCurveTo(cx + rw * 0.35, tierBaseY - 2, cx + rw, tierBaseY + 2 + b.droop * 0.7);
+      ctx.quadraticCurveTo(cx + rw * 0.58, (tierTopY + tierBaseY) * 0.62, cx, tierTopY);
     }
   }
   ctx.fill();
@@ -315,34 +355,40 @@ function drawMidPines(ctx, palette, weatherId) {
     const tiers = p.tiers || 4;
     for (let t = 0; t < tiers; t++) {
       const f = t / Math.max(1, tiers - 1);
-      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const b = p.boughs[t];
+      const cx = p.x + p.lean * f;
+      const tierBaseY = p.baseY - t * (p.h * (p.kind === 'spruce' ? 0.17 : 0.21));
       const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
       const halfW = p.w * (0.58 - f * 0.34);
       const midY = tierTopY + (tierBaseY - tierTopY) * 0.62;
-      ctx.moveTo(p.x, tierTopY);
-      ctx.lineTo(p.x - halfW * 0.72, midY);
-      ctx.lineTo(p.x + halfW * 0.72, midY);
+      ctx.moveTo(cx, tierTopY);
+      ctx.lineTo(cx - halfW * b.lMult * 0.72, midY);
+      ctx.lineTo(cx + halfW * b.rMult * 0.72, midY);
       ctx.closePath();
     }
   }
   ctx.fill();
 
-  // 4. All scalloped snow caps
+  // 4. All asymmetrical scalloped snow caps
   ctx.fillStyle = rgba(snowCol, palette.isNight ? 0.68 : 0.94);
   ctx.beginPath();
   for (const p of PINES) {
     const tiers = p.tiers || 4;
     for (let t = 0; t < tiers; t++) {
       const f = t / Math.max(1, tiers - 1);
-      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const b = p.boughs[t];
+      const cx = p.x + p.lean * f;
+      const tierBaseY = p.baseY - t * (p.h * (p.kind === 'spruce' ? 0.17 : 0.21));
       const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
       const halfW = p.w * (0.58 - f * 0.34);
+      const lw = halfW * b.lMult;
+      const rw = halfW * b.rMult;
       const dH = tierBaseY - tierTopY;
-      ctx.moveTo(p.x, tierTopY);
-      ctx.quadraticCurveTo(p.x - halfW * 0.55, tierTopY + dH * 0.35, p.x - halfW * 0.78, tierTopY + dH * 0.56);
-      ctx.quadraticCurveTo(p.x - halfW * 0.35, tierTopY + dH * 0.42, p.x, tierTopY + dH * 0.54);
-      ctx.quadraticCurveTo(p.x + halfW * 0.35, tierTopY + dH * 0.42, p.x + halfW * 0.78, tierTopY + dH * 0.56);
-      ctx.quadraticCurveTo(p.x + halfW * 0.55, tierTopY + dH * 0.35, p.x, tierTopY);
+      ctx.moveTo(cx, tierTopY);
+      ctx.quadraticCurveTo(cx - lw * 0.55, tierTopY + dH * 0.35, cx - lw * 0.78, tierTopY + dH * 0.56 + b.droop * 0.4);
+      ctx.quadraticCurveTo(cx - lw * 0.35, tierTopY + dH * 0.42, cx, tierTopY + dH * 0.54);
+      ctx.quadraticCurveTo(cx + rw * 0.35, tierTopY + dH * 0.42, cx + rw * 0.78, tierTopY + dH * 0.56 + b.droop * 0.3);
+      ctx.quadraticCurveTo(cx + rw * 0.55, tierTopY + dH * 0.35, cx, tierTopY);
     }
   }
   ctx.fill();
@@ -354,12 +400,13 @@ function drawMidPines(ctx, palette, weatherId) {
     const tiers = p.tiers || 4;
     for (let t = 0; t < tiers; t++) {
       const f = t / Math.max(1, tiers - 1);
-      const tierBaseY = p.baseY - t * (p.h * 0.21);
+      const cx = p.x + p.lean * f;
+      const tierBaseY = p.baseY - t * (p.h * (p.kind === 'spruce' ? 0.17 : 0.21));
       const tierTopY = tierBaseY - p.h * (0.34 - f * 0.10);
       const halfW = p.w * (0.58 - f * 0.34);
       const sy = tierTopY + (tierBaseY - tierTopY) * 0.52;
-      ctx.moveTo(p.x + halfW * 0.55, sy);
-      ctx.ellipse(p.x, sy, halfW * 0.55, 2.2, 0, 0, Math.PI * 2);
+      ctx.moveTo(cx + halfW * 0.55, sy);
+      ctx.ellipse(cx, sy, halfW * 0.55, 2.2, 0, 0, Math.PI * 2);
     }
   }
   ctx.fill();
