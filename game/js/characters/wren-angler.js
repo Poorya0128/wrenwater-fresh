@@ -1,10 +1,12 @@
 // Draws Wren the angler in every §3.13 pose with rod-anchored hands, two-bone arms, and rim light.
 
 import { clamp, twoBoneElbow } from '../core/math-kit.js';
-import { mixHex, mulLight, rgba, shadeHex } from '../core/color-kit.js';
+import { mixHex, mulLight, rgba, shadeHex, lightenHex } from '../core/color-kit.js';
+
+const WREN_SCALE = 1.15;
 
 function outlineColor(hex) {
-  return rgba(mixHex(hex, '#000000', 0.45), 0.6);
+  return rgba(mixHex(hex, '#1A120D', 0.65), 0.78);
 }
 
 function clampHandToReach(shoulder, hand, maxReach = 25.5, butt) {
@@ -67,14 +69,19 @@ function drawArm(ctx, shoulder, hand, coatHex, cuffHex, handHex, outlineWidth = 
   ctx.lineTo(hand.x - (dx / len) * 1.5, hand.y - (dy / len) * 1.5);
   ctx.stroke();
 
-  // Hand / mitten
+  // Hand / mitten with gentle thumb & ink rim
   ctx.fillStyle = handHex;
   ctx.strokeStyle = outlineColor(handHex);
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
-  ctx.arc(hand.x, hand.y, 4.5, 0, Math.PI * 2);
+  ctx.arc(hand.x, hand.y, 4.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
+  ctx.fillStyle = lightenHex(handHex, 0.14);
+  ctx.beginPath();
+  ctx.arc(hand.x - 1, hand.y - 1.2, 2.2, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -167,10 +174,11 @@ export function drawWren(ctx, {
 
   ctx.save();
   ctx.translate(x, y);
+  ctx.scale(WREN_SCALE, WREN_SCALE);
 
   // 1. Contact shadow
   if (pose !== 'sitting') {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.beginPath();
     ctx.ellipse(0, 1, 24, 5, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -180,54 +188,67 @@ export function drawWren(ctx, {
   const kb = resolved.kneeBend;
   if (pose === 'sitting') {
     ctx.fillStyle = trouserColor;
+    ctx.strokeStyle = outlineColor(trouserColor);
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(-8, -22, 22, 11, 4);
     ctx.roundRect(8, -20, 10, 22, 4);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = bootColor;
     ctx.beginPath();
     ctx.roundRect(7, 0, 14, 10, 4);
     ctx.fill();
+    ctx.stroke();
   } else if (pose === 'bucket') {
     ctx.fillStyle = trouserColor;
+    ctx.strokeStyle = outlineColor(trouserColor);
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(-6, -26, 20, 10, 4);
     ctx.roundRect(7, -26, 9, 22, 4);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = bootColor;
     ctx.beginPath();
     ctx.roundRect(5, -10, 14, 10, 4);
     ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = soleColor;
+    ctx.fillRect(6, -3, 12, 3);
   } else {
-    // Back boot & front boot
+    // Back boot & front boot with sole tread & cuffed pants hem
     ctx.fillStyle = bootColor;
     ctx.strokeStyle = outlineColor(bootColor);
-    ctx.lineWidth = 1.25;
-    for (const [bx, bw] of [[-13, 11], [2, 12]]) {
+    ctx.lineWidth = 1.3;
+    for (const [bx, bw] of [[-13, 12], [2, 13]]) {
       ctx.beginPath();
       ctx.roundRect(bx, -14 + kb * 0.3, bw, 14 - kb * 0.3, 4);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = soleColor;
-      ctx.fillRect(bx + 0.5, -3, bw - 1, 3);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.fillRect(bx + 2, -13.5 + kb * 0.3, bw - 4, 1);
+      ctx.fillRect(bx + 0.5, -3.2, bw - 1, 3.2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fillRect(bx + 2, -13 + kb * 0.3, bw - 4, 1.3);
       ctx.fillStyle = bootColor;
     }
 
-    // Trousers
+    // Trousers + cuffed hems
     ctx.fillStyle = trouserColor;
     ctx.strokeStyle = outlineColor(trouserColor);
     ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.roundRect(-12, -32 + kb, 24, 20 - kb * 0.5, 3);
+    ctx.roundRect(-12, -32 + kb, 24, 19 - kb * 0.5, 3);
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = shadeHex(trouserColor, 0.35);
-    ctx.lineWidth = 1;
+    ctx.fillStyle = lightenHex(trouserColor, 0.14);
+    ctx.fillRect(-12, -15.5, 10, 3);
+    ctx.fillRect(2, -15.5, 10, 3);
+    ctx.strokeStyle = shadeHex(trouserColor, 0.38);
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.moveTo(0, -24 + kb);
-    ctx.lineTo(0, -12);
+    ctx.moveTo(0, -25 + kb);
+    ctx.lineTo(0, -13);
     ctx.stroke();
   }
 
@@ -264,8 +285,22 @@ export function drawWren(ctx, {
   // Back arm drawn BEFORE body
   drawArm(ctx, shoulderBack, backHand, coatColor, hemColor, handColor);
 
-  // 4. Raincoat / winter coat
+  // 4. Raincoat / winter parka with draped hood behind collar, gradient shading & toggles
   const topH = -74 * resolved.breathScale;
+  // Folded rain hood resting behind back shoulder
+  ctx.fillStyle = hemColor;
+  ctx.strokeStyle = outlineColor(hemColor);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(-11, topH + 3, 9, 5.5, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  const coatGrad = ctx.createLinearGradient(0, topH, 0, -28);
+  coatGrad.addColorStop(0, lightenHex(coatColor, 0.14));
+  coatGrad.addColorStop(0.55, coatColor);
+  coatGrad.addColorStop(1, coatShade);
+
   ctx.beginPath();
   ctx.moveTo(-15, topH);
   ctx.quadraticCurveTo(0, topH - 2, 15, topH);
@@ -273,28 +308,28 @@ export function drawWren(ctx, {
   ctx.quadraticCurveTo(0, -27, -21, -30);
   ctx.quadraticCurveTo(-20, -52, -15, topH);
   ctx.closePath();
-  ctx.fillStyle = coatColor;
+  ctx.fillStyle = coatGrad;
   ctx.fill();
 
-  // Coat shade away from key light
+  // Coat shade away from key light + winter fur hem or rain hem band
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = rgba(coatShade, 0.55);
+  ctx.fillStyle = rgba(coatShade, 0.48);
   if (lightLeft) {
     ctx.fillRect(3, topH - 4, 24, 52);
   } else {
     ctx.fillRect(-25, topH - 4, 22, 52);
   }
-  ctx.fillStyle = hemColor;
+  ctx.fillStyle = winter ? mulLight('#F6E7C8', cScale) : hemColor;
   ctx.fillRect(-24, -34, 48, 5);
   ctx.restore();
 
   // Coat outline & light rim
   ctx.strokeStyle = outlineColor(coatColor);
-  ctx.lineWidth = 1.25;
+  ctx.lineWidth = 1.35;
   ctx.stroke();
 
-  ctx.strokeStyle = rgba(rimHex, 0.5);
+  ctx.strokeStyle = rgba(rimHex, 0.58);
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   if (lightLeft) {
@@ -306,17 +341,27 @@ export function drawWren(ctx, {
   }
   ctx.stroke();
 
-  // Toggles & pocket
+  // Placket crease, wooden toggles & pocket flap
+  ctx.strokeStyle = rgba(coatShade, 0.75);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(1, topH + 6);
+  ctx.lineTo(1, -33);
+  ctx.stroke();
   ctx.fillStyle = mulLight('#7A4A16', cScale);
   for (const ty of [-66, -56, -46]) {
     ctx.beginPath();
-    ctx.roundRect(-2, ty, 5, 2.5, 1);
+    ctx.roundRect(-2, ty, 6, 2.8, 1.2);
     ctx.fill();
   }
-  ctx.strokeStyle = mulLight('#C98A1E', cScale);
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = mulLight('#9E6B14', cScale);
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(6, -50, 8, 8, 2);
+  ctx.roundRect(6, -50, 9, 8.5, 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(6, -48);
+  ctx.lineTo(15, -48);
   ctx.stroke();
 
   // 5. Collar (or winter mustard scarf)
@@ -362,58 +407,80 @@ export function drawWren(ctx, {
   ctx.arc(2, headY, 17.4, lightLeft ? Math.PI * 0.65 : -Math.PI * 0.35, lightLeft ? Math.PI * 1.35 : Math.PI * 0.35);
   ctx.stroke();
 
-  // Ear, cheek, nose, eye, brow, mouth
+  // Ear, cheek, nose, detailed iris eye, brow, smile, and sculpted bangs
   ctx.fillStyle = mulLight('#EBBE9F', cScale);
+  ctx.strokeStyle = outlineColor('#EBBE9F');
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.arc(-12, -87, 3.5, 0, Math.PI * 2);
+  ctx.arc(-12, -87, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = rgba('#F28B7E', 0.68);
+  ctx.beginPath();
+  ctx.ellipse(9.5, -83, 4.4, 2.7, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = rgba('#F29B8B', 0.65);
+  ctx.strokeStyle = outlineColor(skinColor);
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.ellipse(10, -83, 4, 2.6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.arc(15.6, -86, 1.8, -Math.PI * 0.45, Math.PI * 0.45);
+  ctx.stroke();
 
-  ctx.fillStyle = mulLight('#E3A98A', cScale);
-  ctx.beginPath();
-  ctx.arc(16, -86, 1.4, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#2B2B35';
-  ctx.beginPath();
-  ctx.ellipse(9, -90, 2.2, blinking ? 0.42 : 2.8, 0, 0, Math.PI * 2);
-  ctx.fill();
-  if (!blinking) {
+  if (blinking) {
+    ctx.strokeStyle = '#2B2B35';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(6.5, -90);
+    ctx.quadraticCurveTo(9.2, -89, 11.8, -90);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#FFFDF9';
+    ctx.beginPath();
+    ctx.ellipse(9.2, -90, 2.8, 3.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4E311E';
+    ctx.beginPath();
+    ctx.ellipse(9.5, -90, 2.1, 2.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1B1A22';
+    ctx.beginPath();
+    ctx.arc(9.7, -90, 1.3, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(9.8, -91, 0.8, 0, Math.PI * 2);
+    ctx.arc(10.3, -91.2, 0.85, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Eyebrow & smile
+  // Eyebrow & warm smile
   ctx.strokeStyle = hairColor;
   ctx.lineWidth = 1.5;
   ctx.lineCap = 'round';
   ctx.beginPath();
   const browLift = pose === 'fighting' ? -1.2 : 0;
-  ctx.arc(9, -92.5 + browLift, 3.2, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.arc(9, -93.2 + browLift, 3.2, Math.PI * 1.15, Math.PI * 1.85);
   ctx.stroke();
 
   ctx.strokeStyle = mulLight('#8A4A3A', cScale);
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   if (pose === 'landed') {
-    ctx.arc(12, -82, 2.6, 0.1, Math.PI - 0.1);
+    ctx.arc(11.5, -82.5, 3, 0.08, Math.PI - 0.08);
   } else {
-    ctx.arc(12, -82, 2.2, 0.15, Math.PI * 0.85);
+    ctx.arc(11.5, -82.2, 2.6, 0.12, Math.PI * 0.88);
   }
   ctx.stroke();
 
-  // 7. Hair curls peeking under beanie
+  // 7. Layered chestnut hair bangs & temple curls peeking under beanie
   ctx.fillStyle = hairColor;
-  for (const [hx, hy] of [[-13, -97], [-9, -99], [10, -99]]) {
+  ctx.strokeStyle = outlineColor(hairColor);
+  ctx.lineWidth = 0.9;
+  for (const [hx, hy, hr] of [[-13, -94, 3.8], [-11, -98, 3.6], [6, -98, 3.5], [11.5, -96.5, 3.2]]) {
     ctx.beginPath();
-    ctx.arc(hx, hy, 3, 0, Math.PI * 2);
+    ctx.arc(hx, hy, hr, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
   }
 
   // 8. Teal beanie & pom-pom
@@ -491,13 +558,13 @@ export function drawWren(ctx, {
   // 10. Front arm AFTER rod
   drawArm(ctx, shoulderFront, frontHand, coatColor, hemColor, handColor);
 
-  // Compute stage-space butt & reel anchor for external line-rig
+  // Compute stage-space butt & reel anchor scaled cleanly by WREN_SCALE
   const cosB = Math.cos(bodyRad);
   const sinB = Math.sin(bodyRad);
   const ly = buttLocal.y + sy + kb * 0.5;
   const buttStage = {
-    x: x + buttLocal.x * cosB - ly * sinB,
-    y: y + buttLocal.x * sinB + ly * cosB,
+    x: x + (buttLocal.x * cosB - ly * sinB) * WREN_SCALE,
+    y: y + (buttLocal.x * sinB + ly * cosB) * WREN_SCALE,
   };
 
   ctx.restore(); // body rotation

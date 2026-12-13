@@ -19,10 +19,13 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
   ctx.save();
   ctx.translate(x, y);
 
-  // 1. Torso & cardigan (#5E8C61, side shade #4C7550)
-  ctx.fillStyle = '#5E8C61';
-  ctx.strokeStyle = outline('#4C7550');
-  ctx.lineWidth = 1.6;
+  // 1. Torso & knitted sage cardigan (#68976B -> #4C7550)
+  const cardGrad = ctx.createLinearGradient(0, -138, 0, 0);
+  cardGrad.addColorStop(0, '#6B9A6E');
+  cardGrad.addColorStop(1, '#4C7550');
+  ctx.fillStyle = cardGrad;
+  ctx.strokeStyle = outline('#324E35');
+  ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(-95, 0);
   ctx.quadraticCurveTo(-92, -108, -70, -120);
@@ -30,6 +33,14 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
   ctx.quadraticCurveTo(92, -108, 95, 0);
   ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+
+  // Cardigan knit ribbing lines & soft shoulder rim light from overhead lantern
+  ctx.strokeStyle = rgba('#FFE2A8', 0.35);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-68, -119);
+  ctx.quadraticCurveTo(0, -136, 68, -119);
   ctx.stroke();
 
   // Cardigan side shading
@@ -129,28 +140,38 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
   ctx.fillRect(-3, -22, 5, 4);
   ctx.restore();
 
-  // 3. Head
-  ctx.fillStyle = '#7A5236';
-  ctx.strokeStyle = outline('#4F3220');
-  ctx.lineWidth = 1.6;
+  // 3. Head with warm chestnut fur gradient, golden temple halo & fluffy cheek tufts
+  const headGrad = ctx.createRadialGradient(-10, -196, 8, 0, -178, 70);
+  headGrad.addColorStop(0, '#966846');
+  headGrad.addColorStop(0.65, '#7A5236');
+  headGrad.addColorStop(1, '#583823');
+  ctx.fillStyle = headGrad;
+  ctx.strokeStyle = outline('#3B2416');
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(0, -178, 62, 52, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -178, 63, 52, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Cheeks
-  ctx.fillStyle = '#8A6040';
+  // Soft cheek fur tufts
+  ctx.fillStyle = '#8F6444';
   for (const sx of [-1, 1]) {
     ctx.beginPath();
-    ctx.ellipse(sx * 34, -160, 26, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx * 36, -159, 27, 20, sx * -0.15, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Muzzle
-  ctx.fillStyle = '#C9A27E';
+  // Warm cream muzzle with subtle whisker dimples
+  const muzGrad = ctx.createRadialGradient(0, -162, 4, 0, -158, 36);
+  muzGrad.addColorStop(0, '#DFBE9B');
+  muzGrad.addColorStop(1, '#C59A74');
+  ctx.fillStyle = muzGrad;
+  ctx.strokeStyle = rgba('#4F3220', 0.35);
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.ellipse(0, -158, 34, 24, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -157, 35, 24, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
 
   // Nose + highlight
   ctx.fillStyle = '#2E1C14';
@@ -199,13 +220,21 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
       ctx.lineTo(ex + 6, ey);
       ctx.stroke();
     } else {
-      ctx.fillStyle = '#1A120D';
+      ctx.fillStyle = '#FFFDF8';
       ctx.beginPath();
-      ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+      ctx.arc(ex, ey, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4B2E1B';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#18100C';
+      ctx.beginPath();
+      ctx.arc(ex, ey, 3.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(ex - 2.2, ey - 2.2, 2.5, 0, Math.PI * 2);
+      ctx.arc(ex - 2.3, ey - 2.3, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
