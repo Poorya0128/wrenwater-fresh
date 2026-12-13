@@ -277,7 +277,7 @@ export function createJournalSidebar({
     let summary = 'Watch the float trace for taps, dips, lifts, or slides.';
     if (view.caught) {
       const hName = handById(view.caught.handId)?.name?.toUpperCase() || 'BITE';
-      summary = `${hName.replace('THE ', '')} BITE · +${view.caught.clean ? 'CLEAN 10%' : 'LANDED'}`;
+      summary = `${hName.replace('THE ', '')} BITE · ${view.caught.clean ? 'CLEAN +10%' : 'LANDED'}`;
     } else if (view.traceWindow?.strikeResult === 'clean') {
       const rSec = (view.traceWindow.strikeT - view.traceWindow.takeStart).toFixed(2);
       summary = `${handTag.replace('THE ', '')} BITE · struck in ${rSec} s · CLEAN +10%`;

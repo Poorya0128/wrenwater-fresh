@@ -407,7 +407,7 @@ export function stepFishingSession(session, inputFrame, dt, world) {
     }
   } else if (session.state === 'sinking') {
     const targetY = WY + session.depthM * 34;
-    const ratePx = (lure.sinkRate || 0.4) * 34;
+    const ratePx = (lure.sinkSpeed ?? 0.4) * 34;
     session.lureY = Math.min(targetY, session.lureY + ratePx * dt);
     if (session.lureY >= targetY - 0.5) {
       session.lureY = targetY;

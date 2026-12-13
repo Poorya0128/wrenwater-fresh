@@ -43,7 +43,7 @@ function statRowsFor(item) {
   if (item.kind === 'lure') {
     return [
       { label: 'DEPTH', pct: (item.defaultDepthM / 9) * 100, val: `${item.defaultDepthM.toFixed(1)} m` },
-      { label: 'SINK', pct: clamp(((item.sinkRate || 0.2) / 0.9) * 100, 12, 100), val: item.surface ? 'SURFACE' : `${item.sinkRate} m/s` },
+      { label: 'SINK', pct: clamp(((item.sinkSpeed || 0.2) / 1.4) * 100, 12, 100), val: item.surfaceOnly ? 'SURFACE' : `${item.sinkSpeed} m/s` },
     ];
   }
   if (item.kind === 'float') {
@@ -527,7 +527,7 @@ export function createTackleShop({ el, onBuyItem, onEquipItem, onBack }) {
       { kind: 'rod', title: `ROD · ${eqRod.shortName}`, sub: `${eqRod.reachM} m · ${eqRod.markWidth} aim` },
       { kind: 'reel', title: `REEL · ${eqReel.shortName}`, sub: `${eqReel.speed} m/s · ${Math.round(eqReel.dragAt * 100)}%` },
       { kind: 'line', title: `LINE · ${eqLine.shortName}`, sub: `${eqLine.strengthLb} lb · ${Math.round(eqLine.stealth * 100)}%` },
-      { kind: 'lure', title: `LURE · ${eqLure.shortName}`, sub: `${eqLure.defaultDepthM} m · ${eqLure.sinkRate} m/s` },
+      { kind: 'lure', title: `LURE · ${eqLure.shortName}`, sub: `${eqLure.defaultDepthM} m · ${eqLure.sinkSpeed} m/s` },
       { kind: 'float', title: `FLOAT · ${eqFloat.shortName}`, sub: `${eqFloat.amplitude}× · +${eqFloat.windowBonus} s` },
     ].map((c) => `
       <button type="button" class="shop-rig-chip ${activeTab === c.kind ? 'is-active' : ''}" data-tab="${c.kind}">
@@ -732,5 +732,15 @@ export function createTackleShop({ el, onBuyItem, onEquipItem, onBack }) {
     selectedId = save?.equipped?.rod || 'willow-switch';
   }
 
-  return { render, handleKey, update, resetSpeech };
+  function setSelection(tab, itemId) {
+    if (tab) activeTab = tab;
+    if (itemId) selectedId = itemId;
+    if (itemId && OTTILIE_TEXTS.items[itemId]) {
+      ottilieSpeech = OTTILIE_TEXTS.items[itemId];
+    } else if (tab && OTTILIE_TEXTS.tabs[tab]) {
+      ottilieSpeech = OTTILIE_TEXTS.tabs[tab];
+    }
+  }
+
+  return { render, handleKey, update, resetSpeech, setSelection };
 }

@@ -3,7 +3,7 @@
 import { clamp, lerp } from '../core/math-kit.js';
 import { mixHex, mulLight, rgba } from '../core/color-kit.js';
 import { canvasFont } from '../core/font-loader.js';
-import { WY, STAGE_WIDTH, floorDepthAt, depthToStageY, distanceToStageX } from '../data/waters.js';
+import { WY, STAGE_WIDTH, floorDepthAt, depthToStageY, distanceToStageX, waterById } from '../data/waters.js';
 import { itemById } from '../data/tackle-catalog.js';
 import { speciesById } from '../data/species-roster.js';
 import { rodGeometry, lineCurve, tensionColor } from '../fishing/line-rig.js';
@@ -308,7 +308,8 @@ function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bend
   const maxX = STAGE_WIDTH - 8 - bb.right;
   const minX = 8 - bb.left;
   const cx = clamp(x, minX, maxX);
-  const floorPx = depthToStageY(floorDepthAt({ id: waterId, edgeX: 110 }, cx));
+  const water = waterById(waterId);
+  const floorPx = depthToStageY(floorDepthAt(water, cx));
   const maxY = Math.max(minY + 4, floorPx - 2 - bb.bottom);
   const cy = clamp(y, minY, maxY);
 
@@ -598,8 +599,8 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
 
     if (view.state === 'showcase' && view.caught) {
       const sp = speciesById(view.caught.speciesId);
-      const L = Math.min(120, drawnFishLength(sp, view.caught.weightLb));
-      const pt = view.waterId === 'frostlight' ? { x: 215, y: 262 } : { x: 170, y: 256 };
+      const L = Math.min(view.waterId === 'frostlight' ? 110 : 84, drawnFishLength(sp, view.caught.weightLb));
+      const pt = view.waterId === 'frostlight' ? { x: 215, y: 262 } : { x: 152, y: 262 };
       ctx.save();
       ctx.translate(pt.x, pt.y);
       const flap = Math.sin(animTime * 4) * 0.05;

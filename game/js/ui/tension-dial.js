@@ -19,8 +19,8 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
 
   ctx.clearRect(0, 0, W, H);
 
-  // Arc runs from PI (0%) to 0 (100%), with 100..120% overflow segment to +0.2*PI
-  const angForPct = (pct) => Math.PI - clamp(pct, 0, 1.2) * Math.PI;
+  // Arc runs clockwise over the top from PI (0%) to 2*PI (100%), plus 100..118% overflow
+  const angForPct = (pct) => Math.PI + clamp(pct, 0, 1.18) * Math.PI;
 
   const zones = [
     { from: 0.0, to: 0.10, col: '#5E85A8' },
@@ -46,7 +46,7 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
     ctx.strokeStyle = `rgba(224, 71, 91, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(CX, CY, R + 10, Math.PI, -0.18 * Math.PI, false);
+    ctx.arc(CX, CY, R + 10, Math.PI, 2.18 * Math.PI, false);
     ctx.stroke();
   }
 
@@ -99,7 +99,7 @@ export function drawTensionDial(canvas, readout, { lineLb = 10, overload = 0, T 
   if (!ctx) return;
 
   ctx.clearRect(0, 0, W, H);
-  const angForPct = (pct) => Math.PI - clamp(pct, 0, 1.18) * Math.PI;
+  const angForPct = (pct) => Math.PI + clamp(pct, 0, 1.18) * Math.PI;
   const zones = [
     { from: 0.0, to: 0.10, col: '#5E85A8' },
     { from: 0.10, to: 0.30, col: '#6EA86B' },
@@ -123,7 +123,7 @@ export function drawTensionDial(canvas, readout, { lineLb = 10, overload = 0, T 
     ctx.strokeStyle = `rgba(224, 71, 91, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(CX, CY, R + 9, Math.PI, -0.16 * Math.PI, false);
+    ctx.arc(CX, CY, R + 9, Math.PI, 2.16 * Math.PI, false);
     ctx.stroke();
   }
 

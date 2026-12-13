@@ -464,7 +464,7 @@
 
 .mini-fish-pip {
   width: 12px;
-  height: 10px;
+  height: 14px;
   border-radius: 3px;
   background: rgba(107, 86, 66, 0.20);
   display: inline-block;
@@ -929,7 +929,7 @@
   font-family: var(--font-condensed);
   font-weight: 800;
   font-size: 28px;
-  line-height: 1;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--gold-700);
 }
@@ -1144,7 +1144,7 @@
   font-family: var(--font-condensed);
   font-weight: 800;
   font-size: 13px;
-  line-height: 12px;
+  line-height: 14px;
   color: var(--quill-soft);
 }
 

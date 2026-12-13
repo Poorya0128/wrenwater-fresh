@@ -92,16 +92,16 @@ export function createDayLedgerView({ el, onVisitShop, onSleep, onOpenAlmanac })
           c.clean ? '<span class="ledger-mini-icon is-teal" title="Clean hook-set">✓</span>' : '',
           c.perfect ? '<span class="ledger-mini-icon is-gold" title="Perfect fight">★</span>' : '',
         ].join('');
-        const newStamp = c.isNew ? '<span class="ink-stamp stamp-new ledger-row-stamp">NEW</span>' : '';
+        const newStamp = c.isNew ? '<span class="ledger-new-pill">NEW</span>' : '';
         return `
           <div class="ledger-row ${idx % 2 === 1 ? 'is-alt' : ''}">
             <span class="lr-time">${formatClock(c.minute)}</span>
-            <img class="lr-port" src="${portUrl}" width="48" height="24" alt="${sp?.name || c.speciesId}">
-            <span class="lr-name">${sp?.name || c.speciesId}${badges}</span>
+            <img class="lr-port" src="${portUrl}" width="44" height="22" alt="${sp?.name || c.speciesId}">
+            <span class="lr-name"><span class="lr-name-txt">${sp?.name || c.speciesId}</span>${badges}${newStamp}</span>
             <span class="lr-zone">${zShort} / ${hShort}</span>
             <span class="lr-wt">${formatWt(c.weightLb)}</span>
             <span class="size-badge size-${c.sizeClass}">${c.sizeClass}</span>
-            <span class="lr-coin">${formatInt(c.coin)}${newStamp}</span>
+            <span class="lr-coin">${formatInt(c.coin)}</span>
           </div>
         `;
       }).join('');

@@ -93,6 +93,7 @@ export function createFight(spec) {
     worstSlack: 0,
     elapsed: 0,
     bolting: false,
+    lastLean: 0,
     outcome: null,
     ice: ice ? { holeX: ice.holeX, lateral: 0, hookDepth: ice.hookDepth } : null,
     frozen: false,
@@ -107,6 +108,7 @@ export function stepFight(fight, input, dt, random) {
 
   const reeling = Boolean(input?.reeling);
   const lean = input?.lean || 0;
+  fight.lastLean = lean;
   fight.elapsed += dt;
   fight.grace = Math.max(0, fight.grace - dt);
 
@@ -271,7 +273,7 @@ export function stepFight(fight, input, dt, random) {
 /**
  * Returns display-ready FightReadout fields for the journal (§4.4 & §6.7).
  */
-export function fightReadout(fight, currentLean = 0) {
+export function fightReadout(fight, currentLean = fight?.lastLean ?? 0) {
   const tensionPct = Math.min(120, Math.round(fight.T * 100));
   const staminaPct = Math.round(fight.S * 100);
   const snagPct = Math.min(100, Math.round((fight.snag / 1.5) * 100));
@@ -308,7 +310,7 @@ export function fightOutcome(fight) {
  * Official helper for photo scenes and tests to stage exact fight values (§6.8).
  */
 export function stageFight(fight, overrides = {}) {
-  for (const key of ['T', 'S', 'distance', 'mood', 'runDir', 'tell', 'frozen', 'overload', 'slack', 'snag', 'worstOverload', 'worstSlack', 'bolting']) {
+  for (const key of ['T', 'S', 'distance', 'mood', 'runDir', 'tell', 'frozen', 'overload', 'slack', 'snag', 'worstOverload', 'worstSlack', 'bolting', 'lastLean']) {
     if (overrides[key] !== undefined) {
       fight[key] = overrides[key];
     }
