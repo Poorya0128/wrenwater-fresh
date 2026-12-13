@@ -97,7 +97,7 @@ export function resolvePalette(waterId, minute, weatherId = 'clear') {
 
   // Water colours blended toward scene waterMix and scaled by light
   const baseWater = WATER_COLORS[waterId] || WATER_COLORS.willow;
-  const waterLight = 0.42 + 0.58 * light; // keeps underwater readable at night without black crush
+  const waterLight = 0.48 + 0.52 * light; // keeps underwater readable at night without black crush
   const water = {
     surface: mulLight(mixHex(baseWater.surface, waterMix, waterMixAmount), waterLight),
     mid: mulLight(mixHex(baseWater.mid, waterMix, waterMixAmount * 0.85), waterLight),
@@ -142,9 +142,9 @@ export function resolveCelestial(minute) {
     const arc = Math.sin(Math.PI * q);
     sun = {
       q,
-      x: 40 + 880 * q,
-      y: WY - 10 - 230 * arc,
-      radius: 26 + 10 * (1 - arc),
+      x: 120 + 540 * q,
+      y: 204 - 168 * arc,
+      radius: 23 + 8 * (1 - arc),
       alpha: clamp(Math.min(q / 0.04, (1 - q) / 0.04), 0, 1),
     };
   }

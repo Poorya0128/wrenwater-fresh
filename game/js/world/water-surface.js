@@ -41,7 +41,44 @@ export function surfaceY(x, animTime, wave = 1.0) {
 }
 
 /**
- * Draws the surface reflection band (WY..WY+40) plus soft shore/willow reflection strips.
+ * Draws animated broken reflections and perspective shimmer across the far lake surface (216..WY).
+ */
+export function drawPerspectiveLakeShimmer(ctx, palette, waterId, animTime) {
+  if (waterId !== 'willow') return;
+  const lightX = palette.celestial?.lightX ?? 600;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 18; i++) {
+    const t = i / 17;
+    const y = 219 + t * 57;
+    const spread = 18 + t * 96;
+    const jitter = Math.sin(animTime * 1.4 + i * 2.1) * (4 + t * 10);
+    const x = lightX + Math.sin(i * 3.7) * spread + jitter;
+    const w = 10 + t * 30;
+    const alpha = (0.18 + 0.28 * Math.sin(animTime * 2.2 + i)) * (palette.isNight ? 0.45 : 0.9);
+    if (alpha > 0.03) {
+      ctx.strokeStyle = rgba(palette.core, alpha);
+      ctx.lineWidth = 1.1 + t * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.5, y);
+      ctx.lineTo(x + w * 0.5, y);
+      ctx.stroke();
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const y = 234 + i * 7;
+    const fade = 1 - i / 6;
+    const sway = Math.sin(animTime * 1.1 + i * 0.9) * (3 + i);
+    ctx.fillStyle = rgba('#3C5F2E', 0.20 * fade * (0.5 + 0.5 * palette.light));
+    ctx.fillRect(710 + sway, y, 225 - i * 12, 3);
+    ctx.fillStyle = rgba('#4E7350', 0.14 * fade * (0.5 + 0.5 * palette.light));
+    ctx.fillRect(190 + sway * 0.5, y + 6, 150, 2.2);
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws the underwater surface reflection band (WY..WY+40) and dock piling shadows.
  */
 export function drawReflectionBand(ctx, palette, waterId, animTime) {
   const topColor = mixHex(palette.water.surface, palette.horizon, 0.35);
@@ -51,19 +88,8 @@ export function drawReflectionBand(ctx, palette, waterId, animTime) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, WY, STAGE_WIDTH, 42);
 
-  // Subtle broken shore & willow reflections below their own waterlines
   if (waterId === 'willow') {
     ctx.save();
-    for (let i = 0; i < 6; i++) {
-      const y = WY + 4 + i * 5.5;
-      const fade = 1 - i / 6;
-      const sway = Math.sin(animTime * 1.1 + i * 0.9) * (3 + i);
-      ctx.fillStyle = rgba('#3C5F2E', 0.18 * fade * (0.5 + 0.5 * palette.light));
-      ctx.fillRect(720 + sway, y, 220 - i * 12, 3);
-      ctx.fillStyle = rgba('#4E7350', 0.12 * fade * (0.5 + 0.5 * palette.light));
-      ctx.fillRect(40 + sway * 0.5, y, 360, 2.5);
-    }
-    // Dock piling reflections right below dock (x 30, 105, 180)
     for (const px of [30, 105, 180]) {
       const pGrad = ctx.createLinearGradient(0, WY, 0, WY + 28);
       pGrad.addColorStop(0, rgba('#2B2118', 0.35));

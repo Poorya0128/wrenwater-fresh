@@ -6,7 +6,7 @@ import { resolvePalette, auroraStrength } from './palette-clock.js';
 import { createLayerCache } from './layer-cache.js';
 import { paintSkyGradient, drawCloudLayer } from './sky-painter.js';
 import { drawStars, drawCelestialBody, drawAurora } from './celestial-painter.js';
-import { drawReflectionBand, drawGlitterPath, drawSurfaceLineAndRipples } from './water-surface.js';
+import { drawReflectionBand, drawPerspectiveLakeShimmer, drawGlitterPath, drawSurfaceLineAndRipples } from './water-surface.js';
 import { drawWaterBody, drawLightShafts, drawCaustics, drawLakebed, drawMotesAndBubbles, drawDepthHaze } from './underwater-painter.js';
 import { paintWillowFarLand, paintWillowMidLand, drawWeepingWillows, drawWillowUnderwaterProps, drawWillowSurfacePlants, drawWillowDockForeground, drawWillowLife } from './landscape-willow.js';
 import { drawPostGrade } from './post-grade.js';
@@ -54,7 +54,7 @@ export function createSceneComposer() {
           ? 2.0
           : 1.0;
 
-    const palSig = `${palette.upper}|${palette.horizon}|${palette.haze}|${palette.water.deep}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}`;
+    const palSig = `${palette.upper}|${palette.horizon}|${palette.haze}|${palette.water.deep}|${palette.light.toFixed(2)}|${Math.round(aurLevel * 10)}|${Math.round((palette.celestial?.lightX ?? 480) / 20)}`;
     const cacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig };
 
     ctx.save();
@@ -112,8 +112,9 @@ export function createSceneComposer() {
     });
     ctx.drawImage(midCanvas, 0, 0, STAGE_WIDTH, WY + 4);
 
-    // 9. Near land above water
+    // 9. Perspective lake surface shimmer & near land above water
     if (water.id === 'willow') {
+      drawPerspectiveLakeShimmer(ctx, palette, water.id, animTime);
       drawWeepingWillows(ctx, palette, animTime, sway);
     } else if (drawFrostlightLandscape) {
       const snowCanvas = layerCache.getOrDraw('frostNear', STAGE_WIDTH, WY + 4, cacheParams, (c) => {

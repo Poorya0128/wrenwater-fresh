@@ -9,11 +9,18 @@ import { surfaceY } from './water-surface.js';
 const WILLOW_WATER = waterById('willow');
 
 const MID_TREES = (() => {
-  const rng = createRandom(hashSeed('willow', 'mid-trees'));
-  return Array.from({ length: 14 }, (_, i) => {
-    const x = 14 + i * 30 + rng.range(-6, 6);
-    return { x, r: rng.range(10, 18) };
-  });
+  const rng = createRandom(hashSeed('willow-v2', 'mid-trees'));
+  const clusters = [];
+  for (let i = 0; i < 18; i++) {
+    const x = 18 + i * 24 + rng.range(-10, 10);
+    clusters.push({
+      x,
+      rx: rng.range(12, 26),
+      ry: rng.range(8, 17),
+      shiftY: rng.range(-2, 4),
+    });
+  }
+  return clusters;
 })();
 
 const WILLOW_TREES = [
@@ -29,8 +36,8 @@ function buildWillowStrands(tx, h, idx) {
   for (let i = 0; i < 40; i++) {
     const norm = (i / 39) * 2 - 1;
     const startX = tx + norm * 52 + rng.range(-4, 4);
-    const startY = 276 - h + Math.pow(norm, 2) * 22 + rng.range(-5, 5);
-    const endY = WY - rng.range(0, 20);
+    const startY = 232 - h + Math.pow(norm, 2) * 22 + rng.range(-5, 5);
+    const endY = 232 - rng.range(0, 14);
     const endX = startX + norm * 14 + rng.range(-6, 6);
     strands.push({
       i,
@@ -106,21 +113,36 @@ const FIREFLIES = (() => {
   }));
 })();
 
+export const SHORE_Y = 216;
+
 function farHillY(x) {
-  return 200 + 18 * Math.sin(0.006 * x + 1.2) + 10 * Math.sin(0.017 * x);
+  const passDip = 22 * Math.exp(-Math.pow((x - 610) / 145, 2));
+  return 162 + passDip + 16 * Math.sin(0.0052 * x + 0.9) + 8 * Math.sin(0.015 * x + 0.3);
 }
 
 function midHillY(x) {
-  return 228 + 14 * Math.sin(0.009 * x + 0.4) + 7 * Math.sin(0.023 * x + 2.0);
+  const passDip = 26 * Math.exp(-Math.pow((x - 600) / 170, 2));
+  return 184 + passDip + 12 * Math.sin(0.0075 * x + 1.8) + 6 * Math.sin(0.021 * x + 2.1);
+}
+
+function nearBankY(x) {
+  const leftSlope = x < 310 ? (1 - smoothstep01(x / 310)) * 22 : 0;
+  const rightSlope = x > 660 ? smoothstep01((x - 660) / 300) * 18 : 0;
+  return SHORE_Y - leftSlope - rightSlope + 2.5 * Math.sin(0.018 * x);
+}
+
+function smoothstep01(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
 }
 
 function drawLandRim(ctx, yFn, palette) {
   const lightX = palette.celestial.lightX;
   ctx.save();
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.6;
   for (let x = 0; x < STAGE_WIDTH; x += 12) {
     const dist = Math.abs(x + 6 - lightX);
-    const alpha = Math.max(0, 0.35 * (1 - dist / 520));
+    const alpha = Math.max(0, 0.42 * (1 - dist / 540));
     if (alpha <= 0.02) continue;
     ctx.strokeStyle = rgba(palette.rim, alpha);
     ctx.beginPath();
@@ -132,45 +154,132 @@ function drawLandRim(ctx, yFn, palette) {
 }
 
 export function paintWillowFarLand(ctx, palette, weatherId) {
-  let color = landLayerColor('#6F8F6A', palette.haze, palette.light, 0.35);
-  if (weatherId === 'fog') color = mixHex(color, palette.haze, 0.3);
+  let topCol = landLayerColor('#6A7E78', palette.haze, palette.light, 0.34);
+  let botCol = mixHex(topCol, palette.haze, 0.42);
+  if (weatherId === 'fog') {
+    topCol = mixHex(topCol, palette.haze, 0.32);
+    botCol = mixHex(botCol, palette.haze, 0.32);
+  }
 
   ctx.beginPath();
-  ctx.moveTo(0, WY + 2);
+  ctx.moveTo(0, SHORE_Y + 8);
   for (let x = 0; x <= STAGE_WIDTH; x += 8) {
     ctx.lineTo(x, farHillY(x));
   }
-  ctx.lineTo(STAGE_WIDTH, WY + 2);
+  ctx.lineTo(STAGE_WIDTH, SHORE_Y + 8);
   ctx.closePath();
-  ctx.fillStyle = color;
+  const fg = ctx.createLinearGradient(0, 145, 0, SHORE_Y + 6);
+  fg.addColorStop(0, topCol);
+  fg.addColorStop(1, botCol);
+  ctx.fillStyle = fg;
   ctx.fill();
   drawLandRim(ctx, farHillY, palette);
 }
 
 export function paintWillowMidLand(ctx, palette, weatherId) {
-  let color = landLayerColor('#4E7350', palette.haze, palette.light, 0.6);
-  if (weatherId === 'fog') color = mixHex(color, palette.haze, 0.3);
+  let midCol = landLayerColor('#56734E', palette.haze, palette.light, 0.56);
+  let midBot = mixHex(midCol, palette.haze, 0.25);
+  let shoreCol = landLayerColor('#42633D', palette.haze, palette.light, 0.78);
+  if (weatherId === 'fog') {
+    midCol = mixHex(midCol, palette.haze, 0.3);
+    midBot = mixHex(midBot, palette.haze, 0.3);
+    shoreCol = mixHex(shoreCol, palette.haze, 0.28);
+  }
 
+  // Layer 2: rolling valley foothills
   ctx.beginPath();
-  ctx.moveTo(0, WY + 2);
+  ctx.moveTo(0, SHORE_Y + 4);
   for (let x = 0; x <= STAGE_WIDTH; x += 8) {
     ctx.lineTo(x, midHillY(x));
   }
-  ctx.lineTo(STAGE_WIDTH, WY + 2);
+  ctx.lineTo(STAGE_WIDTH, SHORE_Y + 4);
   ctx.closePath();
-  ctx.fillStyle = color;
+  const mg = ctx.createLinearGradient(0, 175, 0, SHORE_Y + 4);
+  mg.addColorStop(0, midCol);
+  mg.addColorStop(1, midBot);
+  ctx.fillStyle = mg;
   ctx.fill();
 
-  // 14 round tree crowns sitting along the mid hill curve (x 0..420)
+  // Soft distant organic tree clusters along the mid ridge (left flank)
+  const treeMid = mixHex(midCol, '#2E4933', 0.34);
   for (const t of MID_TREES) {
-    const ty = midHillY(t.x);
+    const ty = midHillY(t.x) + t.shiftY;
     ctx.beginPath();
-    ctx.arc(t.x, ty - t.r * 0.45, t.r, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.ellipse(t.x, ty - t.ry * 0.45, t.rx, t.ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = treeMid;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(t.x + t.rx * 0.28, ty - t.ry * 0.65, t.rx * 0.55, t.ry * 0.48, 0, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(palette.rim, 0.14);
     ctx.fill();
   }
-
   drawLandRim(ctx, midHillY, palette);
+
+  // Perspective surface lake plane from far shoreline (y~216) down to cutaway waterline (WY=280)
+  const topSurf = mixHex(palette.horizon, palette.water.surface, 0.42);
+  const botSurf = palette.water.surface;
+  const lakeGrad = ctx.createLinearGradient(0, SHORE_Y - 10, 0, WY + 2);
+  lakeGrad.addColorStop(0, topSurf);
+  lakeGrad.addColorStop(0.35, mixHex(topSurf, botSurf, 0.45));
+  lakeGrad.addColorStop(1, botSurf);
+  ctx.fillStyle = lakeGrad;
+  ctx.fillRect(0, SHORE_Y - 12, STAGE_WIDTH, WY + 14 - SHORE_Y);
+
+  // Soft feathered horizontal solar reflection bloom across perspective lake (zero hard polygon edges)
+  const lightX = palette.celestial?.lightX ?? 600;
+  for (let row = 0; row < 12; row++) {
+    const f = row / 11;
+    const ry = SHORE_Y + f * (WY - SHORE_Y);
+    const halfW = 55 + f * 150;
+    const h = 7 + f * 4;
+    const rowAlpha = (palette.isNight ? 0.14 : 0.28) * (1 - f * 0.45);
+    const hg = ctx.createLinearGradient(lightX - halfW, 0, lightX + halfW, 0);
+    hg.addColorStop(0, rgba(palette.glow, 0));
+    hg.addColorStop(0.32, rgba(palette.glow, rowAlpha * 0.65));
+    hg.addColorStop(0.5, rgba(palette.core, rowAlpha));
+    hg.addColorStop(0.68, rgba(palette.glow, rowAlpha * 0.65));
+    hg.addColorStop(1, rgba(palette.glow, 0));
+    ctx.fillStyle = hg;
+    ctx.fillRect(lightX - halfW, ry - h * 0.5, halfW * 2, h);
+  }
+
+  // Layer 3: near shore left grassy slope & right willow bank curving smoothly down to SHORE_Y
+  ctx.beginPath();
+  ctx.moveTo(0, WY + 2);
+  ctx.lineTo(0, nearBankY(0));
+  for (let x = 0; x <= 300; x += 8) {
+    ctx.lineTo(x, nearBankY(x));
+  }
+  ctx.quadraticCurveTo(235, 248, 130, 276);
+  ctx.lineTo(0, WY + 2);
+  ctx.closePath();
+  const lbg = ctx.createLinearGradient(0, 190, 0, 276);
+  lbg.addColorStop(0, shoreCol);
+  lbg.addColorStop(1, shadeHex(shoreCol, 0.28));
+  ctx.fillStyle = lbg;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(STAGE_WIDTH, 240);
+  ctx.quadraticCurveTo(790, 238, 668, 224);
+  for (let x = 668; x <= STAGE_WIDTH; x += 8) {
+    ctx.lineTo(x, nearBankY(x));
+  }
+  ctx.lineTo(STAGE_WIDTH, 240);
+  ctx.closePath();
+  const rbg = ctx.createLinearGradient(0, 196, 0, 244);
+  rbg.addColorStop(0, shoreCol);
+  rbg.addColorStop(1, shadeHex(shoreCol, 0.28));
+  ctx.fillStyle = rbg;
+  ctx.fill();
+
+  // Crisp subtle far-shore waterline edge shadow
+  ctx.strokeStyle = rgba('#253A2E', 0.35);
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(285, nearBankY(285));
+  ctx.lineTo(668, nearBankY(668));
+  ctx.stroke();
 }
 
 /**
@@ -180,16 +289,17 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
   const lightX = palette.celestial.lightX;
   ctx.save();
   for (const tree of WILLOW_TREES) {
+    const bankBaseY = 232;
     const trunkColor = mulLight('#3B2A20', palette.light);
-    const topY = 276 - tree.h * 0.72;
+    const topY = bankBaseY - tree.h * 0.72;
 
     // Authored trunk + spreading primary limb scaffold
     ctx.fillStyle = trunkColor;
     ctx.beginPath();
-    ctx.moveTo(tree.x - 5, 280);
-    ctx.quadraticCurveTo(tree.x - 4, 276 - tree.h * 0.45, tree.x - 2, topY);
+    ctx.moveTo(tree.x - 5, bankBaseY + 4);
+    ctx.quadraticCurveTo(tree.x - 4, bankBaseY - tree.h * 0.45, tree.x - 2, topY);
     ctx.lineTo(tree.x + 3, topY);
-    ctx.quadraticCurveTo(tree.x + 4, 276 - tree.h * 0.45, tree.x + 5, 280);
+    ctx.quadraticCurveTo(tree.x + 4, bankBaseY - tree.h * 0.45, tree.x + 5, bankBaseY + 4);
     ctx.closePath();
     ctx.fill();
 
@@ -204,7 +314,7 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     ctx.stroke();
 
     // Lush leafy canopy mass behind the strands so the willow reads as a full crown
-    const domeY = 276 - tree.h + 14;
+    const domeY = bankBaseY - tree.h + 14;
     const shadeLeaf = landLayerColor('#3C5F2E', palette.haze, palette.light, 0.85);
     const midLeaf = landLayerColor('#4E7A3A', palette.haze, palette.light, 0.85);
     const litLeaf = landLayerColor('#6A9A48', palette.haze, palette.light, 0.85);

@@ -71,37 +71,42 @@ export function drawCelestialBody(ctx, palette) {
     ctx.save();
     ctx.globalAlpha = sun.alpha;
 
-    // Outer glow
+    // Outer atmospheric sunset/daylight halo
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const outer = ctx.createRadialGradient(sun.x, sun.y, r * 0.2, sun.x, sun.y, r * 7);
-    outer.addColorStop(0, rgba(palette.glow, 0.55));
-    outer.addColorStop(0.4, rgba(palette.glow, 0.16));
+    const outer = ctx.createRadialGradient(sun.x, sun.y, r * 0.2, sun.x, sun.y, r * 9.5);
+    outer.addColorStop(0, rgba(palette.core, 0.58));
+    outer.addColorStop(0.22, rgba(palette.glow, 0.42));
+    outer.addColorStop(0.55, rgba(palette.glow, 0.14));
     outer.addColorStop(1, rgba(palette.glow, 0));
     ctx.fillStyle = outer;
     ctx.beginPath();
-    ctx.arc(sun.x, sun.y, r * 7, 0, Math.PI * 2);
+    ctx.arc(sun.x, sun.y, r * 9.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Sun disc with 2px soft rim
-    ctx.fillStyle = palette.core;
+    // Sun disc with warm luminous corona gradient
+    const discGrad = ctx.createRadialGradient(sun.x, sun.y, r * 0.1, sun.x, sun.y, r);
+    discGrad.addColorStop(0, '#FFFDF5');
+    discGrad.addColorStop(0.75, palette.core);
+    discGrad.addColorStop(1, rgba(palette.glow, 0.9));
+    ctx.fillStyle = discGrad;
     ctx.beginPath();
     ctx.arc(sun.x, sun.y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = rgba(palette.glow, 0.45);
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(palette.glow, 0.55);
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
     // Small tight bright inner glow
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const inner = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, r * 1.6);
-    inner.addColorStop(0, rgba(palette.core, 0.5));
+    const inner = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, r * 2.1);
+    inner.addColorStop(0, rgba('#FFFDF2', 0.65));
     inner.addColorStop(1, rgba(palette.core, 0));
     ctx.fillStyle = inner;
     ctx.beginPath();
-    ctx.arc(sun.x, sun.y, r * 1.6, 0, Math.PI * 2);
+    ctx.arc(sun.x, sun.y, r * 2.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
