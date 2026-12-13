@@ -5,6 +5,7 @@ import { fitScreen, LOGICAL_WIDTH, LOGICAL_HEIGHT } from './core/screen-scaler.j
 import { createGameLoop } from './core/game-loop.js';
 import { initPaperGrain } from './ui/icon-set.js';
 import { renderComponentSheet } from './ui/component-sheet.js';
+import { renderFishingFramePreview } from './ui/fishing-frame.js';
 
 async function boot() {
   const screenEl = document.getElementById('screen');
@@ -104,6 +105,11 @@ async function boot() {
 
   loop.start();
   renderStagePlaceholder();
+
+  if (photoMode === 'look') {
+    renderFishingFramePreview();
+    document.documentElement.dataset.photoReady = 'yes';
+  }
 }
 
 boot();

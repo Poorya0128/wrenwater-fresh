@@ -1,1 +1,197 @@
-/* Full-screen views and overlay styles populated in Step 1.3 */
+/* Full-screen views and modal overlay layouts (§4.8-§4.13) */
+
+#title-screen,
+#valley-map-screen,
+#tackle-shop-screen,
+#day-ledger-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+/* Title screen (§4.8) */
+.title-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(12, 16, 28, 0.65) 0%, transparent 760px);
+  pointer-events: none;
+}
+
+.title-logo-block {
+  position: absolute;
+  left: 96px;
+  top: 110px;
+}
+
+.title-menu {
+  position: absolute;
+  left: 96px;
+  top: 400px;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.title-bottom-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 760px;
+  height: 40px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(18, 26, 42, 0.80);
+}
+
+/* Valley Map (§4.9) */
+.map-info-box {
+  position: absolute;
+  left: 48px;
+  top: 40px;
+  width: 300px;
+  height: 64px;
+  padding: 10px 14px;
+}
+
+.map-top-actions {
+  position: absolute;
+  right: 48px;
+  top: 40px;
+  display: flex;
+  gap: 10px;
+}
+
+.map-cards-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 500px;
+  height: 276px;
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+}
+
+.water-card {
+  width: 290px;
+  height: 276px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Tackle Shop (§4.10) */
+.shop-speech-bubble {
+  position: absolute;
+  left: 40px;
+  top: 196px;
+  width: 440px;
+  height: 110px;
+  padding: 14px 18px;
+}
+
+.shop-orders-notice {
+  position: absolute;
+  left: 22px;
+  top: 594px;
+  width: 222px;
+  height: 146px;
+  padding: 10px;
+  transform: rotate(-1.2deg);
+}
+
+.shop-forecast-notice {
+  position: absolute;
+  left: 262px;
+  top: 594px;
+  width: 218px;
+  height: 148px;
+  padding: 10px;
+  transform: rotate(1.2deg);
+}
+
+.shop-main-panel {
+  position: absolute;
+  left: 500px;
+  top: 24px;
+  width: 756px;
+  height: 752px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shop-item-grid {
+  height: 366px;
+  display: grid;
+  grid-template-columns: repeat(3, 236px);
+  gap: 14px;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.shop-compare-box {
+  height: 168px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--paper-100);
+  border: 1px solid var(--paper-line);
+}
+
+/* Day Ledger & Almanac spread (§4.11 & §4.12) */
+.book-spread {
+  position: relative;
+  width: 1140px;
+  height: 704px;
+  margin: 40px auto 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  padding: 24px 30px;
+}
+
+.ledger-bottom-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 752px;
+  height: 40px;
+  background: rgba(18, 26, 42, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Modal panels (§4.13) */
+.pause-panel {
+  width: 420px;
+  height: 420px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-panel {
+  width: 620px;
+  height: 520px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.howto-panel {
+  width: 1000px;
+  height: 560px;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
