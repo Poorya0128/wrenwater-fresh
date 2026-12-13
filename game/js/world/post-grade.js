@@ -4,6 +4,25 @@ import { rgba } from '../core/color-kit.js';
 import { STAGE_WIDTH, STAGE_HEIGHT } from '../data/waters.js';
 
 let grainCanvas = null;
+let grainPattern = null;
+let vignetteCanvas = null;
+
+function getVignetteCanvas() {
+  if (vignetteCanvas) return vignetteCanvas;
+  vignetteCanvas = document.createElement('canvas');
+  vignetteCanvas.width = STAGE_WIDTH;
+  vignetteCanvas.height = STAGE_HEIGHT;
+  const ctx = vignetteCanvas.getContext('2d');
+  const cx = STAGE_WIDTH * 0.5;
+  const cy = STAGE_HEIGHT * 0.5;
+  const halfDiag = Math.hypot(cx, cy);
+  const vig = ctx.createRadialGradient(cx, cy, halfDiag * 0.45, cx, cy, halfDiag);
+  vig.addColorStop(0, 'rgba(10, 8, 20, 0)');
+  vig.addColorStop(1, 'rgba(10, 8, 20, 0.42)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+  return vignetteCanvas;
+}
 
 function getGrainCanvas() {
   if (grainCanvas) return grainCanvas;
@@ -40,29 +59,21 @@ export function drawPostGrade(ctx, palette, { grain = true, animTime = 0 } = {})
   ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
   ctx.restore();
 
-  // 2. Corner vignette
-  const cx = STAGE_WIDTH * 0.5;
-  const cy = STAGE_HEIGHT * 0.5;
-  const halfDiag = Math.hypot(cx, cy);
-  const vig = ctx.createRadialGradient(cx, cy, halfDiag * 0.45, cx, cy, halfDiag);
-  vig.addColorStop(0, 'rgba(10, 8, 20, 0)');
-  vig.addColorStop(1, 'rgba(10, 8, 20, 0.42)');
-  ctx.fillStyle = vig;
-  ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+  // 2. Corner vignette (pre-baked once)
+  ctx.drawImage(getVignetteCanvas(), 0, 0);
 
-  // 3. Seeded overlay grain (switched off in photo scenes)
+  // 3. Seeded overlay grain (cached repeat pattern)
   if (grain) {
     const gc = getGrainCanvas();
+    if (!grainPattern) grainPattern = ctx.createPattern(gc, 'repeat');
     const ox = Math.floor((animTime * 47) % 256);
     const oy = Math.floor((animTime * 31) % 256);
     ctx.save();
-    ctx.globalAlpha = 0.05;
+    ctx.globalAlpha = 0.04;
     ctx.globalCompositeOperation = 'overlay';
-    for (let x = -ox; x < STAGE_WIDTH; x += 256) {
-      for (let y = -oy; y < STAGE_HEIGHT; y += 256) {
-        ctx.drawImage(gc, x, y);
-      }
-    }
+    ctx.fillStyle = grainPattern;
+    ctx.translate(-ox, -oy);
+    ctx.fillRect(ox, oy, STAGE_WIDTH, STAGE_HEIGHT);
     ctx.restore();
   }
 

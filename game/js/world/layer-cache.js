@@ -6,11 +6,10 @@
 export function createLayerCache() {
   const entries = new Map();
 
-  function makeKey(layerName, { waterId, weatherId, minute, auroraLevel, k }) {
-    const minBucket = Math.floor(minute / 5) * 5;
-    const aurBucket = Math.round((auroraLevel || 0) * 10) / 10;
+  function makeKey(layerName, { waterId, weatherId, minute, auroraLevel, k, palSig }) {
+    const bucket = palSig || `${Math.floor(minute / 5) * 5}|${Math.round((auroraLevel || 0) * 10) / 10}`;
     const kBucket = Math.round((k || 1) * 100) / 100;
-    return `${layerName}|${waterId}|${weatherId}|${minBucket}|${aurBucket}|${kBucket}`;
+    return `${layerName}|${waterId}|${weatherId}|${bucket}|${kBucket}`;
   }
 
   function getOrDraw(layerName, width, height, params, drawFn) {

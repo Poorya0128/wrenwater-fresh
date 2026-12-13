@@ -217,15 +217,20 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
  */
 export function drawMotesAndBubbles(ctx, palette, animTime, bubbles = []) {
   ctx.save();
-  for (const m of MOTES) {
-    const x = ((m.x + animTime * m.vx) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
-    const y = m.y + Math.sin(animTime * 0.8 + m.phase) * 4;
-    const depthFade = 1 - Math.max(0, (y - WY) / (STAGE_HEIGHT - WY)) * 0.55;
-    ctx.fillStyle = rgba(palette.water.ray, m.alpha * depthFade);
+  ctx.fillStyle = palette.water.ray;
+  for (let band = 0; band < 2; band++) {
+    ctx.globalAlpha = band === 0 ? 0.24 : 0.12;
     ctx.beginPath();
-    ctx.arc(x, y, m.r, 0, Math.PI * 2);
+    for (let idx = band; idx < MOTES.length; idx += 2) {
+      const m = MOTES[idx];
+      const x = ((m.x + animTime * m.vx) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
+      const y = m.y + Math.sin(animTime * 0.8 + m.phase) * 4;
+      ctx.moveTo(x + m.r, y);
+      ctx.arc(x, y, m.r, 0, Math.PI * 2);
+    }
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
 
   for (const b of bubbles) {
     ctx.strokeStyle = rgba('#E8F6FF', 0.6);

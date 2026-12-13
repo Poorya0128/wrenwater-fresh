@@ -600,7 +600,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
     if (view.state === 'showcase' && view.caught) {
       const sp = speciesById(view.caught.speciesId);
       const L = Math.min(view.waterId === 'frostlight' ? 110 : 84, drawnFishLength(sp, view.caught.weightLb));
-      const pt = view.waterId === 'frostlight' ? { x: 215, y: 262 } : { x: 152, y: 262 };
+      const pt = view.waterId === 'frostlight' ? { x: 248, y: 260 } : { x: 152, y: 262 };
       ctx.save();
       ctx.translate(pt.x, pt.y);
       const flap = Math.sin(animTime * 4) * 0.05;

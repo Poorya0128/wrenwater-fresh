@@ -179,15 +179,16 @@ export function drawWeatherLayer(ctx, {
     const windSpeed = isStorm ? 95 : 12;
 
     ctx.fillStyle = 'rgba(244, 249, 255, 0.80)';
+    ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const f = SNOW_POOL[i];
       const y = (f.y0 + t * f.speed * (isStorm ? 1.8 : 1.0)) % (WY + 6);
       const drift = Math.sin(t * f.swayFreq + f.phase) * f.swayAmp + t * windSpeed * windSide;
       const x = ((f.x0 + drift) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
-      ctx.beginPath();
+      ctx.moveTo(x + f.r, y);
       ctx.arc(x, y, f.r, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.fill();
   }
 
   ctx.restore();

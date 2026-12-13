@@ -45,7 +45,7 @@ export const WATERS = [
     id: 'frostlight',
     name: 'Frostlight Shelf',
     type: 'frozen lake',
-    playable: false,
+    playable: true,
     unlockItem: 'frostlight-sled',
     floatNoise: 0,
     coldFactor: 0.8,

@@ -9,6 +9,7 @@ import { powerAt } from './fishing/cast-controller.js';
 import { stepFishingSession, stepEquippedLure, sessionView, refreshSessionOdds, applySessionEvent } from './fishing/fishing-session.js';
 import { drawFish, fitFishInBox } from './fish/fish-painter.js';
 import { createSceneComposer } from './world/scene-composer.js';
+import { drawFrostlightLandscape } from './world/landscape-frostlight.js';
 import { createFishingFrame, renderFishingFramePreview } from './ui/fishing-frame.js';
 import { closeDay } from './economy/day-ledger.js';
 import { createTackleShop } from './ui/tackle-shop.js';
@@ -187,8 +188,9 @@ async function boot() {
     const lookWater = params.get('water') || 'willow';
     const lookMinute = Number(params.get('minute') ?? 1120);
     const lookWeather = params.get('weather') || 'clear';
+    const lookAurora = params.get('aurora') === '1' || (lookWater === 'frostlight' && (lookMinute >= 1200 || lookMinute < 330));
     const schoolRng = createRandom(hashSeed('look-school', lookWater, lookMinute));
-    const school = createFishSchool(lookWater, lookMinute, false, schoolRng);
+    const school = createFishSchool(lookWater, lookMinute, lookAurora, schoolRng);
     const activeWater = waterById(lookWater);
 
     worldCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -200,10 +202,12 @@ async function boot() {
       waterId: lookWater,
       minute: lookMinute,
       weatherId: lookWeather,
+      aurora: lookAurora,
       animTime,
       k: scaleInfo.k,
       grain: false,
       catches: [1, 2],
+      drawFrostlightLandscape,
       drawAmbientFish(ctx, palette) {
         drawFishSchool(ctx, school, activeWater, palette, animTime, false);
       },
@@ -211,6 +215,9 @@ async function boot() {
         if (lookWater === 'willow') {
           drawBiscuit(ctx, { x: 196, y: 268, palette, animTime, winter: false });
           drawWren(ctx, { x: 120, y: 268, palette, animTime, pose: 'ready', winter: false });
+        } else {
+          drawBiscuit(ctx, { x: 114, y: 266, palette, animTime, winter: true });
+          drawWren(ctx, { x: 150, y: 266, palette, animTime, pose: 'bucket', winter: true });
         }
       },
       drawWeather(ctx) {
@@ -318,6 +325,7 @@ async function boot() {
       k: 1,
       grain: false,
       reduceMotion: Boolean(save.settings?.reduceMotion),
+      drawFrostlightLandscape,
     });
     ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
     ctx.drawImage(offscreenMiniStage, 0, 60, STAGE_WIDTH, STAGE_HEIGHT - 120, 0, 0, targetCanvas.width, targetCanvas.height);
@@ -916,6 +924,7 @@ async function boot() {
             k: 1,
             grain: false,
             reduceMotion: redMotion,
+            drawFrostlightLandscape,
             drawWeather(ctx) {
               drawWeatherLayer(ctx, {
                 waterId: s.waterId,
@@ -952,6 +961,7 @@ async function boot() {
           animTime: 12,
           k: 1,
           grain: false,
+          drawFrostlightLandscape,
         });
         bCtx.restore();
       }
@@ -998,6 +1008,7 @@ async function boot() {
         camera: stageCamera.getTransform(state.animTime),
         ripples: particleField.getRipples(),
         catches: s.ledger?.catches || [],
+        drawFrostlightLandscape,
         drawAmbientFish(ctx, pal) {
           drawFishSchool(ctx, school, water, pal, state.animTime, redMotion);
         },
@@ -1012,7 +1023,7 @@ async function boot() {
         drawCharacters(ctx, pal) {
           const isWinter = view.waterId === 'frostlight';
           drawBiscuit(ctx, {
-            x: isWinter ? 96 : 196,
+            x: isWinter ? 114 : 196,
             y: isWinter ? 266 : 268,
             palette: pal,
             animTime: state.animTime,
@@ -1022,8 +1033,8 @@ async function boot() {
           });
           const pullTarget = view.fightFishPos ? { x: view.fightFishPos.x, y: view.fightFishPos.y } : null;
           drawnWrenInfo = drawWren(ctx, {
-            x: isWinter ? 256 : 120,
-            y: 268,
+            x: isWinter ? 150 : 120,
+            y: isWinter ? 266 : 268,
             palette: pal,
             animTime: state.animTime,
             pose: isWinter ? 'bucket' : pose,
@@ -1536,8 +1547,8 @@ async function boot() {
     setScreen('title');
   }
 
-  loop.start();
   renderFrame({ grain: true });
+  loop.start();
 }
 
 boot();

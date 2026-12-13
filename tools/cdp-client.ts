@@ -139,11 +139,17 @@ export async function launchCdpBrowser(debugPort = 9334): Promise<CdpClient> {
 
   try {
     await pollJson(`http://127.0.0.1:${debugPort}/json/version`, 15000);
-    const targets = await pollJson<Array<{ type: string; webSocketDebuggerUrl?: string }>>(
-      `http://127.0.0.1:${debugPort}/json/list`,
-      5000,
-    );
-    const pageTarget = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+    let pageTarget: { type: string; webSocketDebuggerUrl?: string } | undefined;
+    const targetDeadline = Date.now() + 8000;
+    while (Date.now() < targetDeadline) {
+      const targets = await pollJson<Array<{ type: string; webSocketDebuggerUrl?: string }>>(
+        `http://127.0.0.1:${debugPort}/json/list`,
+        5000,
+      );
+      pageTarget = targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (pageTarget?.webSocketDebuggerUrl) break;
+      await new Promise((r) => setTimeout(r, 120));
+    }
     if (!pageTarget?.webSocketDebuggerUrl) {
       throw new Error(`No page target found in Chrome /json/list. stderr: ${chromeStderr}`);
     }

@@ -411,15 +411,214 @@ async function runScenario(name, cdp, baseUrl) {
     return;
   }
 
+  if (name === 'travel') {
+    await openUrl(cdp, baseUrl, '?fresh=1&debug=1&step=1&unlock=all&water=willow&minute=600&seed=1');
+    await pressKey(cdp, 'm', 'KeyM');
+    let st = await advance(cdp, 1);
+    assert(st.screen === 'map' && st.mapMode === 'travel', 'M opens travel map');
+    await pressKey(cdp, '2', 'Digit2');
+    await advance(cdp, 1);
+    await pressKey(cdp, 'Enter', 'Enter');
+    st = await advance(cdp, 2);
+    assert(st.screen === 'fishing' && st.waterId === 'frostlight' && st.minute >= 660 && st.minute < 661, `Expected Frostlight at ~660, got ${st.waterId}@${st.minute}`);
+
+    await openUrl(cdp, baseUrl, '?fresh=1&debug=1&step=1&unlock=all&water=willow&minute=1460&seed=1');
+    await pressKey(cdp, 'm', 'KeyM');
+    st = await advance(cdp, 1);
+    const toastTxt = await evalJs(cdp, 'document.getElementById("toast-stack")?.textContent || ""');
+    assert(st.screen === 'fishing' && toastTxt.includes('Too late to travel'), `Expected too-late toast, got ${toastTxt}`);
+    return;
+  }
+
+  if (name === 'ice') {
+    // 1. Cast between holes (~15 m) -> skitters on the ice
+    await openUrl(cdp, baseUrl, '?fresh=1&debug=1&step=1&unlock=all&water=frostlight&minute=1320&seed=2');
+    let st = await getState(cdp);
+    await keyDown(cdp, ' ', 'Space');
+    await advance(cdp, 31);
+    await keyUp(cdp, ' ', 'Space');
+    let sawSkitter = false;
+    for (let i = 0; i < 60; i++) {
+      st = await advance(cdp, 2);
+      if (st.sessionState === 'skitter') sawSkitter = true;
+      if (st.sessionState === 'waiting' || (sawSkitter && st.sessionState === 'ready')) break;
+    }
+    const toastTxt = await evalJs(cdp, 'document.getElementById("toast-stack")?.textContent || ""');
+    assert(sawSkitter || toastTxt.includes('Skittered on the ice'), 'Cast away from hole skitters on the ice');
+
+    // 2. Aim into Shallow Shelf hole (10.5 m = x 330) -> drops through, bites, fights & lands
+    await openUrl(cdp, baseUrl, '?fresh=1&debug=1&step=1&unlock=all&water=frostlight&minute=480&seed=1');
+    st = await getState(cdp);
+    for (let i = 0; i < 30 && st.aimM > 10.8; i++) {
+      await keyDown(cdp, 'a', 'KeyA');
+      st = await advance(cdp, 4);
+      await keyUp(cdp, 'a', 'KeyA');
+    }
+    const chargeFrames = Math.max(6, Math.round((st.aimM / 22) * 0.6 * 60));
+    await keyDown(cdp, ' ', 'Space');
+    await advance(cdp, chargeFrames);
+    await keyUp(cdp, ' ', 'Space');
+
+    let dropped = false;
+    for (let i = 0; i < 1200; i++) {
+      st = await advance(cdp, 3);
+      if (st.sessionState === 'waiting') dropped = true;
+      if (st.biteTakeActive) break;
+    }
+    assert(dropped && st.biteTakeActive, `Hole cast drops through and reaches take (state=${st.sessionState}, aim=${st.aimM}, dropped=${dropped})`);
+
+    await pressKey(cdp, ' ', 'Space');
+    st = await advance(cdp, 2);
+    assert(st.sessionState === 'fighting', 'Hooked ice fish enters fight');
+
+    let holdingSpace = false;
+    let holdKey = null;
+    for (let i = 0; i < 2400 && st.sessionState === 'fighting'; i++) {
+      const rd = st.readout;
+      let wantLean = 0;
+      if (rd.leaping) wantLean = 1;
+      else if (rd.tellDir !== null) wantLean = -rd.tellDir;
+      else if (rd.mood === 'run') wantLean = -rd.runDir;
+
+      const wantKey = wantLean < 0 ? 'KeyA' : wantLean > 0 ? 'KeyD' : null;
+      if (holdKey && holdKey !== wantKey) {
+        await keyUp(cdp, holdKey === 'KeyA' ? 'a' : 'd', holdKey);
+        holdKey = null;
+      }
+      if (wantKey && holdKey !== wantKey) {
+        await keyDown(cdp, wantKey === 'KeyA' ? 'a' : 'd', wantKey);
+        holdKey = wantKey;
+      }
+
+      const wantReel = rd.mood !== 'run' && st.tension < 0.78 && !(rd.mood === 'shake' && st.tension > 0.6);
+      if (wantReel && !holdingSpace) {
+        await keyDown(cdp, ' ', 'Space');
+        holdingSpace = true;
+      } else if (!wantReel && holdingSpace) {
+        await keyUp(cdp, ' ', 'Space');
+        holdingSpace = false;
+      }
+      st = await advance(cdp, 3);
+    }
+    if (holdingSpace) await keyUp(cdp, ' ', 'Space');
+    if (holdKey) await keyUp(cdp, holdKey === 'KeyA' ? 'a' : 'd', holdKey);
+    for (let i = 0; i < 160 && st.sessionState === 'landing'; i++) {
+      st = await advance(cdp, 2);
+    }
+    assert(st.sessionState === 'showcase' && st.catches >= 1, `Expected landed ice catch, got ${st.sessionState}`);
+    return;
+  }
+
+  if (name === 'layout') {
+    mkdirSync(SHOT_OUT_DIR, { recursive: true });
+    let screensChecked = 0;
+    let elementsChecked = 0;
+    const issues = [];
+
+    async function measureCurrent(tag, shotFile = null) {
+      const report = await evalJs(cdp, `(() => {
+        const vw = 1280, vh = 800;
+        let count = 0;
+        const bad = [];
+        const nodes = document.querySelectorAll('#ui button, #ui [role="tab"], #ui h1, #ui h2, #ui .j-title, #ui .catch-name, #ui .catch-water-prog, #ui .catch-continue, #ui .shop-item-name, #ui .shop-tab, #ui .ledger-foot-hint, #ui .overlay-head, #ui .hud-val, #ui .hud-sub');
+        for (const el of nodes) {
+          if (el.offsetParent === null) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          count++;
+          if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) {
+            bad.push('OUT_OF_VIEW:' + el.className + ':' + el.textContent.trim().slice(0, 30));
+          }
+          if (cs.textOverflow !== 'ellipsis' && cs.overflowX !== 'auto' && el.scrollWidth > el.clientWidth + 3) {
+            bad.push('CLIP_X:' + el.className + ':' + el.scrollWidth + '>' + el.clientWidth + ':' + el.textContent.trim().slice(0, 30));
+          }
+        }
+        return { count, bad };
+      })()`);
+      screensChecked++;
+      elementsChecked += report.count;
+      for (const b of report.bad) issues.push(`${tag}: ${b}`);
+      if (shotFile) {
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
+        writeFileSync(resolve(SHOT_OUT_DIR, shotFile), Buffer.from(shot.data, 'base64'));
+      }
+    }
+
+    // 1. Title
+    await openUrl(cdp, baseUrl, '?fresh=1&debug=1&step=1&seed=1');
+    await measureCurrent('title', 'layout-title.jpg');
+
+    // 2. Settings + HowTo overlays from Title
+    await evalJs(cdp, 'document.querySelector("[data-title-act=\\"settings\\"]")?.click()');
+    await advance(cdp, 1);
+    await measureCurrent('settings', 'layout-settings.jpg');
+    await pressKey(cdp, 'Escape', 'Escape');
+    await advance(cdp, 1);
+
+    await evalJs(cdp, 'document.querySelector("[data-title-act=\\"howto\\"]")?.click()');
+    await advance(cdp, 1);
+    await measureCurrent('howto', 'layout-howto.jpg');
+    await pressKey(cdp, 'Escape', 'Escape');
+    await advance(cdp, 1);
+
+    // 3. Almanac from Title (open + switch water tabs + Esc)
+    await pressKey(cdp, 'j', 'KeyJ');
+    await advance(cdp, 1);
+    await measureCurrent('almanac', 'layout-almanac.jpg');
+    await pressKey(cdp, 'Escape', 'Escape');
+    await advance(cdp, 1);
+
+    // 4. Morning Map
+    await pressKey(cdp, 'Enter', 'Enter');
+    await advance(cdp, 1);
+    await measureCurrent('map-morning', 'layout-map.jpg');
+
+    // 5. Fishing (Willow) + Pause + Resume
+    await pressKey(cdp, 'Enter', 'Enter');
+    await advance(cdp, 1);
+    await measureCurrent('fishing-willow');
+    await pressKey(cdp, 'Escape', 'Escape');
+    await advance(cdp, 1);
+    await measureCurrent('pause', 'layout-pause.jpg');
+    await pressKey(cdp, 'Escape', 'Escape');
+    await advance(cdp, 1);
+
+    // 6. Photo scenes (Cover, Ledger, Shop, Frostlight showcase)
+    for (const sc of ['cover', 'ledger', 'shop', 'frostlight']) {
+      await openUrl(cdp, baseUrl, `?photo=${sc}&debug=1`);
+      await measureCurrent(`photo-${sc}`);
+    }
+
+    console.log(`layout summary: screens=${screensChecked}, elements=${elementsChecked}, issues=${issues.length}`);
+    assert(screensChecked >= 9 && elementsChecked >= 100, `Insufficient layout measurement coverage (${screensChecked}/${elementsChecked})`);
+    assert(issues.length === 0, `Layout clipping/overflow issues:\n${issues.join('\n')}`);
+    return;
+  }
+
+  if (name === 'perf') {
+    await openUrl(cdp, baseUrl, '?fresh=1&debug=1&water=frostlight&weather=snow&minute=1420&seed=1');
+    await new Promise((r) => setTimeout(r, 10000));
+    const stats = await evalJs(cdp, 'window.wrenwaterDebug?.getFrameStats()');
+    console.log(`perf Frostlight snow night: avg=${stats?.avgMs}ms, p95=${stats?.p95Ms}ms, p99=${stats?.p99Ms}ms, samples=${stats?.samples}`);
+    assert(stats && stats.samples >= 120, `Too few perf samples (${stats?.samples})`);
+    assert(stats.avgMs <= 12 && stats.p99Ms <= 25, `Frame budget exceeded: avg=${stats.avgMs}ms, p99=${stats.p99Ms}ms`);
+    return;
+  }
+
   throw new Error(`Unknown scenario: ${name}`);
 }
 
 async function main() {
-  const arg = process.argv[2] || 'phase1';
+  const args = process.argv.slice(2);
+  const first = args[0] || 'phase1';
   const scenarios =
-    arg === 'phase1'
+    first === 'phase1'
       ? ['boot', 'first-fish', 'too-soon', 'end-day', 'midnight', 'shop', 'full-day', 'ui-click', 'photos']
-      : [arg];
+      : first === 'all'
+        ? ['boot', 'first-fish', 'too-soon', 'end-day', 'midnight', 'shop', 'full-day', 'ui-click', 'photos', 'travel', 'ice', 'layout', 'perf']
+        : args;
 
   const server = await startStaticServer(REPO_DIR, PLAYTEST_PORT);
   const cdp = await launchCdpBrowser(PLAYTEST_CDP_PORT);

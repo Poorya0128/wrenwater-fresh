@@ -66,15 +66,14 @@ export function createCatchCard({ el, onClose }) {
     const ribbonBg = RARITY_COLOR[sp?.rarity || 'common'] || 'var(--teal-600)';
     const portraitUrl = getFishPortraitUrl(rec.speciesId, 280, 78);
 
-    // Three 24px circular seals
+    // Three 22px circular seals with berry NEW dots
     const sealsHtml = ['FIRST', 'TROPHY', 'HOUR'].map((stamp) => {
       const has = earnedStamps.includes(stamp);
       const isNew = newStamps.includes(stamp);
       return `
-        <span class="stamp-seal ${has ? 'is-earned' : ''}" title="${stamp}">
-          <span class="stamp-seal-circle">${has ? '✓' : ''}</span>
+        <span class="stamp-seal ${has ? 'is-earned' : ''}" title="${stamp}${isNew ? ' (NEW!)' : ''}">
+          <span class="stamp-seal-circle">${has ? '✓' : ''}${isNew ? '<span class="stamp-new-dot"></span>' : ''}</span>
           <span>${stamp}</span>
-          ${isNew ? '<span class="stamp-new-dot">NEW</span>' : ''}
         </span>
       `;
     }).join('');
@@ -100,7 +99,7 @@ export function createCatchCard({ el, onClose }) {
       </div>
       <div class="catch-body">
         <div class="catch-portrait-box">
-          <img src="${portraitUrl}" width="280" height="78" alt="${sp?.name || rec.speciesId}">
+          <img src="${portraitUrl}" width="260" height="72" alt="${sp?.name || rec.speciesId}">
         </div>
         <div class="catch-name">${sp?.name || rec.speciesId}</div>
         <div class="catch-meta">
@@ -109,7 +108,7 @@ export function createCatchCard({ el, onClose }) {
           <span class="catch-record-tag">${recordTag}</span>
         </div>
         <div class="catch-stamps-bar">
-          <span class="catch-stamps-label">STAMPS:</span>
+          <span class="catch-stamps-label">STAMPS</span>
           <div class="catch-seals-row">${sealsHtml}</div>
           <span class="catch-water-prog">${(water?.name?.split(' ')[0] || 'WILLOW').toUpperCase()} ${waterFound}/${waterSpecies.length}</span>
         </div>

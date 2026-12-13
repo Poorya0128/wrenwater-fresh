@@ -72,9 +72,6 @@ export function spawnOdds(oddsState) {
     } else if (lure && Array.isArray(lure.alsoTakes) && lure.alsoTakes.includes(sp.archetype)) {
       lureMatch = 1.0;
     }
-    if (lure && lure.nightBonus > 1 && period === 'night') {
-      lureMatch *= lure.nightBonus;
-    }
 
     const waryFactor = sp.wary ? (line?.stealth ?? 0.8) : 1.0;
 
