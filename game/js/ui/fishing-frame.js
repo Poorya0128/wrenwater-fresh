@@ -228,14 +228,6 @@ export function renderFishingFramePreview() {
     <div class="headline-hint">Stillwater Baitrunner · hold Space and let go on the gold mark</div>
   `;
 
-  powerEl.hidden = false;
-  powerEl.innerHTML = `
-    <div class="power-label-row"><span>POWER</span><span>AIM 24 m · REED DROP-OFF</span></div>
-    <div class="power-track">
-      <div class="power-fill" style="width:68%;"></div>
-      <div class="power-mark" style="left:60%; width:18%;"><div class="power-mark-center"></div></div>
-    </div>
-  `;
-
+  powerEl.hidden = true;
   catchEl.hidden = true;
 }

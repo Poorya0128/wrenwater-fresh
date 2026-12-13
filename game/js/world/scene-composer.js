@@ -1,0 +1,233 @@
+// Master 30-step stage painting composer (§3.18), using cached sky/far/mid layers.
+
+import { STAGE_WIDTH, STAGE_HEIGHT, WY, waterById, floorDepthAt } from '../data/waters.js';
+import { rgba } from '../core/color-kit.js';
+import { resolvePalette, auroraStrength } from './palette-clock.js';
+import { createLayerCache } from './layer-cache.js';
+import { paintSkyGradient, drawCloudLayer } from './sky-painter.js';
+import { drawStars, drawCelestialBody, drawAurora } from './celestial-painter.js';
+import { drawReflectionBand, drawGlitterPath, drawSurfaceLineAndRipples } from './water-surface.js';
+import { drawWaterBody, drawLightShafts, drawCaustics, drawLakebed, drawMotesAndBubbles, drawDepthHaze } from './underwater-painter.js';
+import { paintWillowFarLand, paintWillowMidLand, drawWeepingWillows, drawWillowUnderwaterProps, drawWillowSurfacePlants, drawWillowDockForeground, drawWillowLife } from './landscape-willow.js';
+import { drawPostGrade } from './post-grade.js';
+
+/**
+ * Creates the stage composer that renders the 960x664 cross-section in §3.18 order.
+ */
+export function createSceneComposer() {
+  const layerCache = createLayerCache();
+
+  function renderStage(ctx, state) {
+    const {
+      waterId = 'willow',
+      minute = 1120,
+      weatherId = 'clear',
+      aurora = false,
+      animTime = 12.0,
+      k = 1.0,
+      grain = false,
+      reduceMotion = false,
+      catches = [],
+      ripples = [],
+      bubbles = [],
+      camera = null,
+      drawAmbientFish = null,
+      drawActiveFishAndRig = null,
+      drawSurfaceRig = null,
+      drawCharacters = null,
+      drawAboveLine = null,
+      drawLeapingOrLandedFish = null,
+      drawWeather = null,
+      drawParticlesAndMarks = null,
+      drawFrostlightLandscape = null,
+    } = state;
+
+    const water = waterById(waterId) || waterById('willow');
+    const palette = resolvePalette(water.id, minute, weatherId);
+    const aurLevel = water.id === 'frostlight' ? auroraStrength(minute, aurora) : 0;
+    const wave = water.waveBase * (weatherId === 'storm' ? 2.2 : weatherId === 'breezy' ? 1.5 : 1.0);
+    const sway = water.id === 'frostlight'
+      ? 0.6
+      : weatherId === 'storm'
+        ? 3.0
+        : weatherId === 'breezy'
+          ? 2.0
+          : 1.0;
+
+    const cacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k };
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+    ctx.clip();
+
+    if (camera) {
+      if (camera.zoom > 1.001) {
+        ctx.translate(camera.zoomFocus.x, camera.zoomFocus.y);
+        ctx.scale(camera.zoom, camera.zoom);
+        ctx.translate(-camera.zoomFocus.x, -camera.zoomFocus.y);
+      }
+      ctx.translate(camera.offsetX || 0, camera.offsetY || 0);
+    }
+
+    // 1–9: Sky & Land above water (clipped to 0..WY+2)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, STAGE_WIDTH, WY + 2);
+    ctx.clip();
+
+    // 1. Sky gradient (cached)
+    const skyCanvas = layerCache.getOrDraw('sky', STAGE_WIDTH, WY, cacheParams, (c) => paintSkyGradient(c, palette));
+    ctx.drawImage(skyCanvas, 0, 0, STAGE_WIDTH, WY);
+
+    // 2. Stars
+    drawStars(ctx, palette, animTime, reduceMotion);
+
+    // 3. Sun or moon
+    drawCelestialBody(ctx, palette);
+
+    // 4. Far clouds
+    drawCloudLayer(ctx, palette, weatherId, 'far', animTime, aurLevel > 0.1);
+
+    // 5. Far land layer (cached)
+    const farCanvas = layerCache.getOrDraw('farLand', STAGE_WIDTH, WY + 4, cacheParams, (c) => {
+      if (water.id === 'willow') paintWillowFarLand(c, palette, weatherId);
+      else if (drawFrostlightLandscape) drawFrostlightLandscape('far', c, palette, weatherId);
+    });
+    ctx.drawImage(farCanvas, 0, 0, STAGE_WIDTH, WY + 4);
+
+    // 6. Near clouds
+    drawCloudLayer(ctx, palette, weatherId, 'near', animTime, aurLevel > 0.1);
+
+    // 7. Aurora (after clouds)
+    if (aurLevel > 0) {
+      drawAurora(ctx, aurLevel, animTime, reduceMotion);
+    }
+
+    // 8. Mid land layer (cached)
+    const midCanvas = layerCache.getOrDraw('midLand', STAGE_WIDTH, WY + 4, cacheParams, (c) => {
+      if (water.id === 'willow') paintWillowMidLand(c, palette, weatherId);
+      else if (drawFrostlightLandscape) drawFrostlightLandscape('mid', c, palette, weatherId);
+    });
+    ctx.drawImage(midCanvas, 0, 0, STAGE_WIDTH, WY + 4);
+
+    // 9. Near land above water
+    if (water.id === 'willow') {
+      drawWeepingWillows(ctx, palette, animTime, sway);
+    } else if (drawFrostlightLandscape) {
+      drawFrostlightLandscape('near', ctx, palette, weatherId, aurLevel, animTime);
+    }
+    ctx.restore();
+
+    // 10–19: Underwater body & background (clipped to WY..664)
+    const uwTop = water.id === 'frostlight' ? 292 : WY;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, uwTop, STAGE_WIDTH, STAGE_HEIGHT - uwTop);
+    ctx.clip();
+
+    // 10. Water body gradient
+    drawWaterBody(ctx, palette, uwTop);
+
+    // 11. Light shafts
+    drawLightShafts(ctx, palette, water, weatherId, animTime);
+
+    // 12. Caustic shimmer
+    drawCaustics(ctx, palette, water.id, animTime);
+
+    // 13. Lakebed and pebbles
+    drawLakebed(ctx, palette, water, floorDepthAt);
+
+    // 14. Underwater plants and props
+    if (water.id === 'willow') {
+      drawWillowUnderwaterProps(ctx, palette, animTime, sway);
+    } else if (drawFrostlightLandscape) {
+      drawFrostlightLandscape('underwater', ctx, palette, weatherId, aurLevel, animTime);
+    }
+
+    // 15. Ambient fish
+    if (drawAmbientFish) drawAmbientFish(ctx, palette);
+
+    // 16. Motes and ambient bubbles
+    drawMotesAndBubbles(ctx, palette, animTime, bubbles);
+
+    // 17. Depth haze
+    drawDepthHaze(ctx, palette);
+
+    // 18. Reflection band over top of water
+    if (water.id !== 'frostlight') {
+      drawReflectionBand(ctx, palette, water.id, animTime);
+    } else if (drawFrostlightLandscape) {
+      drawFrostlightLandscape('underIceBand', ctx, palette, weatherId);
+    }
+
+    // 19. Glitter path
+    drawGlitterPath(ctx, palette, water.id, animTime, weatherId);
+
+    // 20. Active fish, lure, hook, underwater line (drawn AFTER depth haze)
+    if (drawActiveFishAndRig) drawActiveFishAndRig(ctx, palette);
+
+    ctx.restore();
+
+    // 21. Surface line & ripple rings
+    drawSurfaceLineAndRipples(ctx, palette, water.id, animTime, wave, ripples);
+
+    // 22. Surface objects (lily pads, reeds above water, float, aim ring)
+    if (water.id === 'willow') {
+      drawWillowSurfacePlants(ctx, palette, animTime, wave, sway);
+    }
+    if (drawSurfaceRig) drawSurfaceRig(ctx, palette);
+
+    // 23. Fog bands (when foggy or faint mist)
+    if (weatherId === 'fog' || state.fogAlpha > 0) {
+      const fogStrength = weatherId === 'fog' ? 0.35 : state.fogAlpha;
+      const fogCol = palette.isNight ? '#4A5670' : '#E6ECF2';
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const fx = ((160 + i * 320 + animTime * 6) % (STAGE_WIDTH + 600)) - 300;
+        const fy = 195 + i * 28;
+        const g = ctx.createRadialGradient(fx, fy, 20, fx, fy, 450);
+        g.addColorStop(0, rgba(fogCol, fogStrength));
+        g.addColorStop(1, rgba(fogCol, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(fx - 450, fy - 60, 900, 120);
+      }
+      ctx.restore();
+    }
+
+    // 24. Frostlight ice slab and holes
+    if (water.id === 'frostlight' && drawFrostlightLandscape) {
+      drawFrostlightLandscape('iceSlab', ctx, palette, weatherId, aurLevel, animTime);
+    }
+
+    // 25. Foreground: dock or ice hut, lantern, creel, Biscuit, Wren + rod
+    if (water.id === 'willow') {
+      drawWillowDockForeground(ctx, palette, minute, catches);
+    } else if (drawFrostlightLandscape) {
+      drawFrostlightLandscape('foreground', ctx, palette, weatherId, aurLevel, animTime);
+    }
+    if (drawCharacters) drawCharacters(ctx, palette);
+
+    // 26. Above-water line
+    if (drawAboveLine) drawAboveLine(ctx, palette);
+
+    // 27. Leaping or landed fish
+    if (drawLeapingOrLandedFish) drawLeapingOrLandedFish(ctx, palette);
+
+    // 28. Weather (rain/snow/lightning)
+    if (drawWeather) drawWeather(ctx, palette);
+
+    // 29. Particles, life (dragonflies / fireflies), and take mark
+    if (water.id === 'willow') {
+      drawWillowLife(ctx, minute, animTime, reduceMotion);
+    }
+    if (drawParticlesAndMarks) drawParticlesAndMarks(ctx, palette);
+
+    // 30. Grade, vignette, grain
+    drawPostGrade(ctx, palette, { grain, animTime });
+
+    ctx.restore();
+  }
+
+  return { renderStage, clearCache: () => layerCache.clear() };
+}

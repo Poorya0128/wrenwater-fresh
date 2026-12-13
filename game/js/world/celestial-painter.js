@@ -1,0 +1,176 @@
+// Paints twinkling stars, sun, moon, and aurora curtains (§3.6).
+
+import { createRandom, hashSeed } from '../core/seeded-random.js';
+import { rgba, shadeHex } from '../core/color-kit.js';
+import { STAGE_WIDTH, WY } from '../data/waters.js';
+
+const STAR_FIELD = (() => {
+  const rng = createRandom(hashSeed('sky', 'stars'));
+  const stars = [];
+  for (let i = 0; i < 140; i++) {
+    stars.push({
+      x: rng.range(4, STAGE_WIDTH - 4),
+      y: rng.range(4, WY - 42),
+      r: rng.range(0.6, 1.6),
+      blueTint: i % 5 === 0,
+      baseAlpha: rng.range(0.4, 1.0),
+      speed: rng.range(0.5, 2.0),
+      phase: rng.range(0, Math.PI * 2),
+      sparkle: i < 8,
+    });
+  }
+  return stars;
+})();
+
+/**
+ * Draws the 140 seeded stars with twinkling and 8 four-point sparkles (§3.6 step 2).
+ */
+export function drawStars(ctx, palette, animTime, reduceMotion = false) {
+  if (palette.stars <= 0.01) return;
+  const speedScale = reduceMotion ? 0.5 : 1.0;
+  const rangeScale = reduceMotion ? 0.2 : 0.4;
+  const baseOsc = reduceMotion ? 0.8 : 0.6;
+
+  ctx.save();
+  for (const s of STAR_FIELD) {
+    const twinkle = baseOsc + rangeScale * Math.sin(animTime * s.speed * speedScale + s.phase);
+    const alpha = Math.min(1, palette.stars * s.baseAlpha * twinkle);
+    if (alpha <= 0.02) continue;
+
+    ctx.fillStyle = rgba(s.blueTint ? '#CFE0FF' : '#FFF8E7', alpha);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (s.sparkle) {
+      ctx.strokeStyle = rgba('#FFF8E7', alpha * 0.3);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(s.x - 3, s.y);
+      ctx.lineTo(s.x + 3, s.y);
+      ctx.moveTo(s.x, s.y - 3);
+      ctx.lineTo(s.x, s.y + 3);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws the sun or moon with controlled additive glow and craters/edge (§3.6 steps 3–4).
+ */
+export function drawCelestialBody(ctx, palette) {
+  const { sun, moon } = palette.celestial;
+
+  if (sun && sun.alpha > 0.02) {
+    const r = sun.radius;
+    ctx.save();
+    ctx.globalAlpha = sun.alpha;
+
+    // Outer glow
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const outer = ctx.createRadialGradient(sun.x, sun.y, r * 0.2, sun.x, sun.y, r * 7);
+    outer.addColorStop(0, rgba(palette.glow, 0.55));
+    outer.addColorStop(0.4, rgba(palette.glow, 0.16));
+    outer.addColorStop(1, rgba(palette.glow, 0));
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, r * 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Sun disc with 2px soft rim
+    ctx.fillStyle = palette.core;
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(palette.glow, 0.45);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Small tight bright inner glow
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const inner = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, r * 1.6);
+    inner.addColorStop(0, rgba(palette.core, 0.5));
+    inner.addColorStop(1, rgba(palette.core, 0));
+    ctx.fillStyle = inner;
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, r * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  if (moon && moon.alpha > 0.02) {
+    const r = moon.radius;
+    ctx.save();
+    ctx.globalAlpha = moon.alpha;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const mGlow = ctx.createRadialGradient(moon.x, moon.y, r * 0.3, moon.x, moon.y, r * 5);
+    mGlow.addColorStop(0, rgba(palette.glow, 0.4));
+    mGlow.addColorStop(0.5, rgba(palette.glow, 0.12));
+    mGlow.addColorStop(1, rgba(palette.glow, 0));
+    ctx.fillStyle = mGlow;
+    ctx.beginPath();
+    ctx.arc(moon.x, moon.y, r * 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = palette.core;
+    ctx.beginPath();
+    ctx.arc(moon.x, moon.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle moon craters
+    ctx.fillStyle = shadeHex(palette.core, 0.12);
+    ctx.beginPath();
+    ctx.arc(moon.x - 4, moon.y - 3, 3.6, 0, Math.PI * 2);
+    ctx.arc(moon.x + 5, moon.y + 4, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+const AURORA_CURTAINS = [
+  { color: '#5CFFB0', peakAlpha: 0.35, base: 150 },
+  { color: '#3FD6E0', peakAlpha: 0.28, base: 175 },
+  { color: '#9A7BFF', peakAlpha: 0.22, base: 200 },
+];
+
+/**
+ * Draws the three rippling aurora curtains over the sky (Frostlight night, §3.6 step 5).
+ */
+export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
+  if (strength <= 0.01) return;
+  const t = reduceMotion ? animTime * 0.5 : animTime;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (let k = 0; k < AURORA_CURTAINS.length; k++) {
+    const c = AURORA_CURTAINS[k];
+    for (let x = 0; x < STAGE_WIDTH; x += 4) {
+      const yb = c.base + 22 * Math.sin(0.006 * x + 1.7 * k + 0.05 * t) + 8 * Math.sin(0.017 * x - 0.11 * t);
+      const h = 115 + 25 * Math.sin(0.009 * x + k);
+      const topY = Math.max(10, yb - h);
+      const ripple = 0.55 + 0.45 * Math.sin(0.011 * x + 0.07 * t + k);
+      const stripAlpha = Math.min(0.45, c.peakAlpha * strength * ripple);
+      if (stripAlpha <= 0.01) continue;
+
+      const grad = ctx.createLinearGradient(0, yb, 0, topY);
+      grad.addColorStop(0, rgba(c.color, 0));
+      grad.addColorStop(0.08, rgba(c.color, stripAlpha));
+      grad.addColorStop(1, rgba(c.color, 0));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, topY, 4, yb - topY);
+    }
+  }
+
+  ctx.restore();
+}

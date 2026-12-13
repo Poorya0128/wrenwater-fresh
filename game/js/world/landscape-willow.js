@@ -1,0 +1,603 @@
+// Paints Willow Dock land, weeping willows, reeds, lily pads, dock, creel, life, and underwater props (§3.9).
+
+import { createRandom, hashSeed } from '../core/seeded-random.js';
+import { mixHex, mulLight, rgba, shadeHex } from '../core/color-kit.js';
+import { STAGE_WIDTH, WY, depthToStageY, floorDepthAt, waterById } from '../data/waters.js';
+import { landLayerColor } from './palette-clock.js';
+import { surfaceY } from './water-surface.js';
+
+const WILLOW_WATER = waterById('willow');
+
+const MID_TREES = (() => {
+  const rng = createRandom(hashSeed('willow', 'mid-trees'));
+  return Array.from({ length: 14 }, (_, i) => {
+    const x = 14 + i * 30 + rng.range(-6, 6);
+    return { x, r: rng.range(10, 18) };
+  });
+})();
+
+const WILLOW_TREES = [
+  { x: 760, h: 98, strands: buildWillowStrands(760, 98, 0) },
+  { x: 850, h: 118, strands: buildWillowStrands(850, 118, 1) },
+  { x: 935, h: 104, strands: buildWillowStrands(935, 104, 2) },
+];
+
+function buildWillowStrands(tx, h, idx) {
+  const rng = createRandom(hashSeed('willow', 'tree', idx));
+  const colors = ['#4E7A3A', '#6A9A48', '#3C5F2E'];
+  const strands = [];
+  for (let i = 0; i < 40; i++) {
+    const norm = (i / 39) * 2 - 1;
+    const startX = tx + norm * 52 + rng.range(-4, 4);
+    const startY = 276 - h + Math.pow(norm, 2) * 22 + rng.range(-5, 5);
+    const endY = WY - rng.range(0, 20);
+    const endX = startX + norm * 14 + rng.range(-6, 6);
+    strands.push({
+      i,
+      startX,
+      startY,
+      endX,
+      endY,
+      color: colors[i % 3],
+      lightSide: norm < 0.1,
+    });
+  }
+  return strands;
+}
+
+const REEDS = (() => {
+  const rng = createRandom(hashSeed('willow', 'reeds'));
+  return Array.from({ length: 30 }, (_, i) => ({
+    i,
+    x: 470 + (i / 29) * 150 + rng.range(-3, 3),
+    h: rng.range(40, 90),
+    lean: rng.range(-6, 6),
+    cattail: i % 3 === 0,
+    phase: rng.range(0, Math.PI * 2),
+  }));
+})();
+
+const LILY_PADS = (() => {
+  const rng = createRandom(hashSeed('willow', 'lilypads'));
+  return Array.from({ length: 7 }, (_, i) => ({
+    i,
+    x: 288 + i * 22 + rng.range(-4, 4),
+    rx: rng.range(8, 11),
+    ry: rng.range(2.0, 2.5),
+    hasFlower: i === 1 || i === 3 || i === 5,
+    notchAngle: rng.range(0.2, 1.1),
+  }));
+})();
+
+const EELGRASS = (() => {
+  const rng = createRandom(hashSeed('willow', 'eelgrass'));
+  return Array.from({ length: 8 }, (_, i) => {
+    const x = 275 + i * 44 + rng.range(-10, 10);
+    const blades = rng.int(5, 9);
+    const list = [];
+    for (let b = 0; b < blades; b++) {
+      list.push({
+        dx: rng.range(-10, 10),
+        h: rng.range(40, 110),
+        phase: rng.range(0, Math.PI * 2),
+      });
+    }
+    return { x, list };
+  });
+})();
+
+const STONES = (() => {
+  const rng = createRandom(hashSeed('willow', 'stones'));
+  return Array.from({ length: 7 }, () => ({
+    x: rng.range(210, 720),
+    rx: rng.range(10, 20),
+    ry: rng.range(6, 11),
+  }));
+})();
+
+const FIREFLIES = (() => {
+  const rng = createRandom(hashSeed('willow', 'fireflies'));
+  return Array.from({ length: 16 }, (_, i) => ({
+    i,
+    x: rng.range(460, 940),
+    y: rng.range(160, 272),
+    phase: rng.range(0, Math.PI * 2),
+    speed: rng.range(0.6, 1.4),
+  }));
+})();
+
+function farHillY(x) {
+  return 200 + 18 * Math.sin(0.006 * x + 1.2) + 10 * Math.sin(0.017 * x);
+}
+
+function midHillY(x) {
+  return 228 + 14 * Math.sin(0.009 * x + 0.4) + 7 * Math.sin(0.023 * x + 2.0);
+}
+
+function drawLandRim(ctx, yFn, palette) {
+  const lightX = palette.celestial.lightX;
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  for (let x = 0; x < STAGE_WIDTH; x += 12) {
+    const dist = Math.abs(x + 6 - lightX);
+    const alpha = Math.max(0, 0.35 * (1 - dist / 520));
+    if (alpha <= 0.02) continue;
+    ctx.strokeStyle = rgba(palette.rim, alpha);
+    ctx.beginPath();
+    ctx.moveTo(x, yFn(x) - 1);
+    ctx.lineTo(x + 12, yFn(x + 12) - 1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function paintWillowFarLand(ctx, palette, weatherId) {
+  let color = landLayerColor('#6F8F6A', palette.haze, palette.light, 0.35);
+  if (weatherId === 'fog') color = mixHex(color, palette.haze, 0.3);
+
+  ctx.beginPath();
+  ctx.moveTo(0, WY + 2);
+  for (let x = 0; x <= STAGE_WIDTH; x += 8) {
+    ctx.lineTo(x, farHillY(x));
+  }
+  ctx.lineTo(STAGE_WIDTH, WY + 2);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  drawLandRim(ctx, farHillY, palette);
+}
+
+export function paintWillowMidLand(ctx, palette, weatherId) {
+  let color = landLayerColor('#4E7350', palette.haze, palette.light, 0.6);
+  if (weatherId === 'fog') color = mixHex(color, palette.haze, 0.3);
+
+  ctx.beginPath();
+  ctx.moveTo(0, WY + 2);
+  for (let x = 0; x <= STAGE_WIDTH; x += 8) {
+    ctx.lineTo(x, midHillY(x));
+  }
+  ctx.lineTo(STAGE_WIDTH, WY + 2);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // 14 round tree crowns sitting along the mid hill curve (x 0..420)
+  for (const t of MID_TREES) {
+    const ty = midHillY(t.x);
+    ctx.beginPath();
+    ctx.arc(t.x, ty - t.r * 0.45, t.r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  drawLandRim(ctx, midHillY, palette);
+}
+
+/**
+ * Draws the three weeping willows on the far right bank (§3.9 Willow step 3).
+ */
+export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
+  const lightX = palette.celestial.lightX;
+  ctx.save();
+  for (const tree of WILLOW_TREES) {
+    const trunkColor = mulLight('#3B2A20', palette.light);
+    const topY = 276 - tree.h * 0.72;
+
+    // Authored trunk + spreading primary limb scaffold
+    ctx.fillStyle = trunkColor;
+    ctx.beginPath();
+    ctx.moveTo(tree.x - 5, 280);
+    ctx.quadraticCurveTo(tree.x - 4, 276 - tree.h * 0.45, tree.x - 2, topY);
+    ctx.lineTo(tree.x + 3, topY);
+    ctx.quadraticCurveTo(tree.x + 4, 276 - tree.h * 0.45, tree.x + 5, 280);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = trunkColor;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(tree.x, topY + 12);
+    ctx.quadraticCurveTo(tree.x - 18, topY - 8, tree.x - 32, topY - 14);
+    ctx.moveTo(tree.x, topY + 10);
+    ctx.quadraticCurveTo(tree.x + 18, topY - 10, tree.x + 30, topY - 12);
+    ctx.stroke();
+
+    // Lush leafy canopy mass behind the strands so the willow reads as a full crown
+    const domeY = 276 - tree.h + 14;
+    const shadeLeaf = landLayerColor('#3C5F2E', palette.haze, palette.light, 0.85);
+    const midLeaf = landLayerColor('#4E7A3A', palette.haze, palette.light, 0.85);
+    const litLeaf = landLayerColor('#6A9A48', palette.haze, palette.light, 0.85);
+    const crownSway = 2.5 * sway * Math.sin(0.7 * animTime + tree.x * 0.02);
+
+    ctx.fillStyle = rgba(shadeLeaf, 0.92);
+    ctx.beginPath();
+    ctx.ellipse(tree.x + crownSway, domeY + 12, 54, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = rgba(midLeaf, 0.9);
+    ctx.beginPath();
+    ctx.ellipse(tree.x - 16 + crownSway, domeY + 2, 36, 26, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(tree.x + 18 + crownSway, domeY + 4, 34, 24, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    const litSide = lightX < tree.x ? -16 : 16;
+    ctx.fillStyle = rgba(litLeaf, 0.75);
+    ctx.beginPath();
+    ctx.ellipse(tree.x + litSide + crownSway, domeY - 6, 30, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 40 drooping swaying strands
+    ctx.lineWidth = 2;
+    for (const s of tree.strands) {
+      const dxSway = 4 * sway * Math.sin(0.7 * animTime + s.i * 0.37);
+      const col = landLayerColor(s.color, palette.haze, palette.light, 0.85);
+      ctx.strokeStyle = rgba(col, 0.88);
+      ctx.beginPath();
+      ctx.moveTo(s.startX + crownSway * 0.5, s.startY);
+      ctx.quadraticCurveTo(
+        (s.startX + s.endX) * 0.5 + dxSway,
+        (s.startY + s.endY) * 0.5,
+        s.endX + dxSway * 1.15,
+        s.endY,
+      );
+      ctx.stroke();
+
+      const onLightSide = lightX < tree.x ? s.lightSide : !s.lightSide;
+      if (onLightSide && s.i % 3 === 0) {
+        ctx.strokeStyle = rgba(mulLight('#A8D070', palette.light), 0.55);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.lineWidth = 2;
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Draws the underwater stems of reeds, eelgrass, stones, lily stems, and sunken rowboat (§3.9 step 9).
+ */
+export function drawWillowUnderwaterProps(ctx, palette, animTime, sway = 1.0) {
+  ctx.save();
+
+  // Round stones with faded underwater bases
+  for (const st of STONES) {
+    const sy = depthToStageY(floorDepthAt(WILLOW_WATER, st.x));
+    const baseCol = mulLight('#3A4F52', 0.45 + 0.55 * palette.light);
+    const stoneGrad = ctx.createLinearGradient(st.x, sy - st.ry, st.x, sy + 2);
+    stoneGrad.addColorStop(0, baseCol);
+    stoneGrad.addColorStop(1, rgba(palette.water.floorTop, 0.4));
+    ctx.fillStyle = stoneGrad;
+    ctx.beginPath();
+    ctx.ellipse(st.x, sy, st.rx, st.ry, 0, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = rgba('#5C7A78', 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(st.x, sy, st.rx * 0.82, st.ry * 0.72, 0, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+  }
+
+  // Sunken rowboat in Sunken Hollow (x 760..890, tilted 8 deg)
+  const boatX = 825;
+  const boatY = depthToStageY(floorDepthAt(WILLOW_WATER, boatX)) - 8;
+  ctx.save();
+  ctx.translate(boatX, boatY);
+  ctx.rotate((8 * Math.PI) / 180);
+  const hullCol = mixHex('#2A3B36', palette.water.deep, 0.45);
+  ctx.fillStyle = hullCol;
+  ctx.beginPath();
+  ctx.moveTo(-64, -10);
+  ctx.quadraticCurveTo(-50, 14, -20, 16);
+  ctx.lineTo(36, 15);
+  ctx.quadraticCurveTo(58, 12, 65, -8);
+  ctx.lineTo(-64, -10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = rgba('#3F6B3A', 0.7);
+  ctx.lineWidth = 2;
+  for (const rx of [-36, -12, 12, 36]) {
+    ctx.beginPath();
+    ctx.moveTo(rx, -9);
+    ctx.lineTo(rx - 2, 13);
+    ctx.stroke();
+  }
+  ctx.fillStyle = rgba('#3F6B3A', 0.65);
+  ctx.beginPath();
+  ctx.ellipse(-28, -8, 14, 4, 0.1, 0, Math.PI * 2);
+  ctx.ellipse(22, 8, 18, 4, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  if (palette.isNight) {
+    ctx.fillStyle = rgba('#7FF6FF', 0.65 + 0.35 * Math.sin(animTime * 2));
+    for (const [dx, dy] of [[-42, -2], [-22, 6], [-4, 2], [18, 7], [38, -1], [50, 4]]) {
+      ctx.beginPath();
+      ctx.arc(dx, dy, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Underwater reed stems (60% alpha)
+  ctx.lineWidth = 1.8;
+  for (const r of REEDS) {
+    const fy = depthToStageY(floorDepthAt(WILLOW_WATER, r.x));
+    ctx.strokeStyle = rgba(mulLight('#3E5A28', 0.45 + 0.55 * palette.light), 0.6);
+    ctx.beginPath();
+    ctx.moveTo(r.x, WY);
+    ctx.lineTo(r.x + r.lean * 0.4, fy);
+    ctx.stroke();
+  }
+
+  // Lily pad stems down to floor
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = rgba('#5E8F4A', 0.7);
+  for (const pad of LILY_PADS) {
+    const fy = depthToStageY(floorDepthAt(WILLOW_WATER, pad.x));
+    ctx.beginPath();
+    ctx.moveTo(pad.x, WY + 2);
+    ctx.quadraticCurveTo(pad.x - 6, (WY + fy) * 0.5, pad.x + 2, fy);
+    ctx.stroke();
+  }
+
+  // 8 eelgrass clumps
+  for (const clump of EELGRASS) {
+    const fy = depthToStageY(floorDepthAt(WILLOW_WATER, clump.x));
+    for (const blade of clump.list) {
+      const bx = clump.x + blade.dx;
+      const tipSw = Math.sin(0.8 * animTime + blade.phase) * 7 * sway;
+      const grad = ctx.createLinearGradient(bx, fy, bx + tipSw, fy - blade.h);
+      grad.addColorStop(0, mulLight('#4F8F4A', 0.45 + 0.55 * palette.light));
+      grad.addColorStop(1, mulLight('#7DBA5E', 0.45 + 0.55 * palette.light));
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(bx, fy + 2);
+      ctx.quadraticCurveTo(bx + tipSw * 0.4, fy - blade.h * 0.5, bx + tipSw, fy - blade.h);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws surface lily pads, lilies, and above-water reeds/cattails (§3.9 steps 4–5).
+ */
+export function drawWillowSurfacePlants(ctx, palette, animTime, wave = 1.0, sway = 1.0) {
+  ctx.save();
+
+  // 30 swaying reeds & cattails above surface
+  for (const r of REEDS) {
+    const angle = Math.sin(0.8 * animTime + r.phase) * 0.12 * sway;
+    const tipX = r.x + r.lean + Math.sin(angle) * r.h;
+    const tipY = WY - r.h * Math.cos(angle);
+
+    ctx.strokeStyle = mulLight('#6E8B3D', palette.light);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r.x, WY + 2);
+    ctx.quadraticCurveTo(r.x + (tipX - r.x) * 0.4, WY - r.h * 0.5, tipX, tipY);
+    ctx.stroke();
+
+    if (r.cattail) {
+      const cx = r.x + (tipX - r.x) * 0.78;
+      const cy = WY - r.h * 0.78;
+      ctx.fillStyle = mulLight('#6B4A2E', palette.light);
+      ctx.beginPath();
+      ctx.roundRect(cx - 2.5, cy - 8, 5, 16, 2.5);
+      ctx.fill();
+      ctx.strokeStyle = rgba('#A97B50', 0.65);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - 1, cy - 6);
+      ctx.lineTo(cx - 1, cy + 5);
+      ctx.stroke();
+    }
+  }
+
+  // 7 bobbing lily pads (3 with water lilies)
+  for (const pad of LILY_PADS) {
+    const py = surfaceY(pad.x, animTime, wave);
+    ctx.save();
+    ctx.translate(pad.x, py);
+
+    ctx.fillStyle = mulLight('#4E8F4A', palette.light);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.ellipse(0, 0, pad.rx, pad.ry, 0, pad.notchAngle, Math.PI * 2 + pad.notchAngle - 0.35);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = mulLight('#79B86A', palette.light);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -0.5, pad.rx, pad.ry * 0.85, 0, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    if (pad.hasFlower) {
+      for (let p = 0; p < 8; p++) {
+        const a = (p / 8) * Math.PI - Math.PI;
+        ctx.fillStyle = p % 2 === 0 ? '#F4A6C0' : '#FBD3E0';
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * 4, Math.sin(a) * 3 - 2, 3, 1.5, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#FFD45A';
+      ctx.beginPath();
+      ctx.arc(0, -2.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws the wooden dock, lantern post, and woven creel basket (§3.9 steps 6–7).
+ */
+export function drawWillowDockForeground(ctx, palette, minute, catches = []) {
+  const l = 0.45 + 0.55 * palette.light;
+  ctx.save();
+
+  // Three pilings at x 30, 105, 180 down to the lakebed
+  for (const px of [30, 105, 180]) {
+    const floorY = depthToStageY(floorDepthAt(WILLOW_WATER, px));
+    ctx.fillStyle = mulLight('#5A3B28', l);
+    ctx.fillRect(px - 6, 280, 12, Math.max(20, floorY - 280));
+    ctx.fillStyle = rgba('#3D3A26', 0.85);
+    ctx.fillRect(px - 6, WY + 2, 12, Math.max(10, floorY - WY - 2));
+    // Fuzzy algae band at waterline
+    ctx.fillStyle = rgba('#4F6B3A', 0.8);
+    ctx.fillRect(px - 7, WY - 2, 14, 7);
+  }
+
+  // Front fascia (y 274..282)
+  ctx.fillStyle = mulLight('#6A4430', l);
+  ctx.fillRect(0, 272, 210, 10);
+
+  // 9 wooden boards across x 0..210, top y 268
+  for (let i = 0; i < 9; i++) {
+    const bx = i * 24;
+    const bw = Math.min(22, 210 - bx);
+    if (bw <= 0) break;
+    ctx.fillStyle = mulLight('#8A5A3C', l);
+    ctx.fillRect(bx, 268, bw, 6);
+    ctx.fillStyle = mulLight('#B07A52', l);
+    ctx.fillRect(bx, 268, bw, 1.5);
+    ctx.fillStyle = mulLight('#3E2A1E', l);
+    ctx.fillRect(bx + bw, 268, 2, 14);
+  }
+
+  // Lantern post at x 18 up to y 190
+  ctx.fillStyle = mulLight('#4A3222', l);
+  ctx.fillRect(15, 190, 6, 78);
+  ctx.beginPath();
+  ctx.moveTo(18, 192);
+  ctx.lineTo(40, 192);
+  ctx.lineTo(40, 198);
+  ctx.strokeStyle = mulLight('#4A3222', l);
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const lanternLit = minute >= 1080 || minute < 420;
+  if (lanternLit) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(40, 210, 2, 40, 210, 90);
+    g.addColorStop(0, rgba('#FFC46B', 0.45));
+    g.addColorStop(0.5, rgba('#FFC46B', 0.14));
+    g.addColorStop(1, rgba('#FFC46B', 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(40, 210, 90, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Hanging lantern body (14 x 18)
+  ctx.fillStyle = lanternLit ? '#FFC46B' : mulLight('#8FA5B8', l);
+  ctx.fillRect(33, 201, 14, 18);
+  ctx.strokeStyle = mulLight('#C9A04A', l);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(33, 201, 14, 18);
+  ctx.beginPath();
+  ctx.moveTo(31, 201);
+  ctx.lineTo(40, 196);
+  ctx.lineTo(49, 201);
+  ctx.closePath();
+  ctx.fillStyle = mulLight('#C9A04A', l);
+  ctx.fill();
+
+  // Woven creel basket at x 52..78, y 246..268
+  ctx.fillStyle = mulLight('#B08A52', l);
+  ctx.beginPath();
+  ctx.roundRect(52, 248, 26, 20, 4);
+  ctx.fill();
+  ctx.strokeStyle = mulLight('#8A6A3A', l);
+  ctx.lineWidth = 1.2;
+  for (let y = 253; y <= 264; y += 5) {
+    ctx.beginPath();
+    ctx.moveTo(53, y);
+    ctx.lineTo(77, y);
+    ctx.stroke();
+  }
+  for (let x = 58; x <= 72; x += 6) {
+    ctx.beginPath();
+    ctx.moveTo(x, 249);
+    ctx.lineTo(x, 267);
+    ctx.stroke();
+  }
+  // Lid
+  ctx.fillStyle = shadeHex(mulLight('#B08A52', l), 0.12);
+  ctx.beginPath();
+  ctx.roundRect(50, 245, 30, 5, 2);
+  ctx.fill();
+
+  // Up to 3 tiny fish tails sticking out when the day has catches
+  const tailColors = ['#C9B24A', '#C98A3A', '#7CC0A8'];
+  const shown = Math.min(3, catches.length);
+  for (let i = 0; i < shown; i++) {
+    const tx = 58 + i * 7;
+    ctx.fillStyle = tailColors[i % tailColors.length];
+    ctx.beginPath();
+    ctx.moveTo(tx, 246);
+    ctx.lineTo(tx - 4, 238);
+    ctx.lineTo(tx + 4, 240);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws day dragonflies and dusk/night fireflies over Willow Dock (§3.9 step 8).
+ */
+export function drawWillowLife(ctx, minute, animTime, reduceMotion = false) {
+  ctx.save();
+  if (minute >= 360 && minute < 1020) {
+    // Two dragonflies darting over the reeds
+    for (let i = 0; i < 2; i++) {
+      const dx = 520 + i * 58 + Math.sin(animTime * (1.7 + i * 0.4) + i) * 32;
+      const dy = 236 + Math.cos(animTime * (2.3 + i * 0.5) + i * 2) * 14;
+      ctx.strokeStyle = '#4FA3D9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(dx - 5, dy);
+      ctx.lineTo(dx + 5, dy);
+      ctx.stroke();
+      ctx.fillStyle = rgba('#F4F9FF', 0.35);
+      const wingTilt = Math.sin(animTime * 28 + i) * 0.25;
+      ctx.beginPath();
+      ctx.ellipse(dx - 1, dy - 3, 4, 1.6, -0.4 + wingTilt, 0, Math.PI * 2);
+      ctx.ellipse(dx + 1, dy - 3, 4, 1.6, 0.4 - wingTilt, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (minute >= 1020) {
+    const blinkScale = reduceMotion ? 0.5 : 1.0;
+    for (const f of FIREFLIES) {
+      const fx = f.x + Math.sin(animTime * 0.55 * f.speed + f.phase) * 18;
+      const fy = f.y + Math.cos(animTime * 0.7 * f.speed + f.phase) * 10;
+      const blink = Math.max(0, Math.sin(animTime * 2.2 * blinkScale + f.phase * 2));
+      if (blink <= 0.15) continue;
+
+      const g = ctx.createRadialGradient(fx, fy, 0.5, fx, fy, 8);
+      g.addColorStop(0, rgba('#E8FF8A', 0.5 * blink));
+      g.addColorStop(1, rgba('#E8FF8A', 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = rgba('#E8FF8A', blink);
+      ctx.beginPath();
+      ctx.arc(fx, fy, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}

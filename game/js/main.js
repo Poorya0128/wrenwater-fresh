@@ -1,11 +1,12 @@
 // Main WRENWATER bootstrap: waits for fonts, scales the 1280x800 screen, and drives the loop.
 
-import { loadGameFonts, canvasFont } from './core/font-loader.js';
+import { loadGameFonts } from './core/font-loader.js';
 import { fitScreen, LOGICAL_WIDTH, LOGICAL_HEIGHT } from './core/screen-scaler.js';
 import { createGameLoop } from './core/game-loop.js';
 import { initPaperGrain } from './ui/icon-set.js';
 import { renderComponentSheet } from './ui/component-sheet.js';
 import { renderFishingFramePreview } from './ui/fishing-frame.js';
+import { createSceneComposer } from './world/scene-composer.js';
 
 async function boot() {
   const screenEl = document.getElementById('screen');
@@ -30,8 +31,11 @@ async function boot() {
   await loadGameFonts();
   initPaperGrain();
 
-  const applyScale = () => fitScreen(screenEl, [worldCanvas, fxCanvas]);
-  applyScale();
+  const composer = createSceneComposer();
+  let scaleInfo = fitScreen(screenEl, [worldCanvas, fxCanvas]);
+  const applyScale = () => {
+    scaleInfo = fitScreen(screenEl, [worldCanvas, fxCanvas]);
+  };
   window.addEventListener('resize', applyScale);
 
   if (photoMode === 'components') {
@@ -40,43 +44,37 @@ async function boot() {
     return;
   }
 
-  let animTime = 0;
+  let animTime = photoMode === 'look' ? 12.0 : 0;
+  const lookWater = params.get('water') || 'willow';
+  const lookMinute = Number(params.get('minute') ?? 1120);
+  const lookWeather = params.get('weather') || 'clear';
 
-  function renderStagePlaceholder() {
+  function renderStageFrame() {
     worldCtx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     worldCtx.fillStyle = '#0B0F1A';
     worldCtx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Stage viewport (0, 64, 960, 664) placeholder sky-to-water gradient until Step 1.7
     worldCtx.save();
     worldCtx.translate(0, 64);
-    const skyGrad = worldCtx.createLinearGradient(0, 0, 0, 280);
-    skyGrad.addColorStop(0, '#2B2A5A');
-    skyGrad.addColorStop(0.55, '#7A4B8C');
-    skyGrad.addColorStop(1, '#F08A6A');
-    worldCtx.fillStyle = skyGrad;
-    worldCtx.fillRect(0, 0, 960, 280);
-
-    const waterGrad = worldCtx.createLinearGradient(0, 280, 0, 664);
-    waterGrad.addColorStop(0, '#5FA7A0');
-    waterGrad.addColorStop(0.4, '#2F6F74');
-    waterGrad.addColorStop(1, '#133944');
-    worldCtx.fillStyle = waterGrad;
-    worldCtx.fillRect(0, 280, 960, 384);
-
-    worldCtx.fillStyle = '#FFF4DC';
-    worldCtx.font = canvasFont('serif', 400, 24, false);
-    worldCtx.fillText('WRENWATER stage ready', 32, 48);
+    composer.renderStage(worldCtx, {
+      waterId: lookWater,
+      minute: lookMinute,
+      weatherId: lookWeather,
+      animTime,
+      k: scaleInfo.k,
+      grain: photoMode !== 'look',
+      catches: photoMode === 'look' ? [1, 2] : [],
+    });
     worldCtx.restore();
   }
 
   const loop = createGameLoop({
-    manualStep: stepMode,
+    manualStep: stepMode || photoMode === 'look',
     onStep(dt) {
       animTime += dt;
     },
     onRender() {
-      renderStagePlaceholder();
+      renderStageFrame();
     },
   });
 
@@ -104,7 +102,7 @@ async function boot() {
   }
 
   loop.start();
-  renderStagePlaceholder();
+  renderStageFrame();
 
   if (photoMode === 'look') {
     renderFishingFramePreview();
