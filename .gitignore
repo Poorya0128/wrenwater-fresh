@@ -1,0 +1,9 @@
+out/
+out-*/
+node_modules/
+*.tar.gz
+.DS_Store
+Thumbs.db
+*.key
+wallet*.json
+.env*
