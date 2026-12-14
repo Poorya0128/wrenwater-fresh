@@ -718,7 +718,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
       ctx.arc(ax, WY, 2.2, 0, Math.PI * 2);
       ctx.fill();
 
-      const labelY = view.waterId === 'frostlight' ? WY - 17 : WY - 10;
+      const labelY = view.waterId === 'frostlight' ? WY - 27 : WY - 10;
       const aimText = `${view.aimM.toFixed(0)} m · ${view.depthM.toFixed(1)} m`;
       ctx.font = canvasFont('condensed', 600, 13);
       ctx.textAlign = 'center';
