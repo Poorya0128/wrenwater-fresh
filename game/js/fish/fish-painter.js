@@ -554,19 +554,36 @@ export function drawFish(ctx, {
     });
   }
 
-  // Subtle shaded lower belly contour and sunlit upper flank ribbon
+  // Subtle shaded lower belly contour, sunlit upper flank ribbon & dorsal specular sheen
+  if (L >= 55) {
+    const bellyCore = ctx.createLinearGradient(0, 0.14 * H, 0, 0.54 * H);
+    bellyCore.addColorStop(0, 'rgba(18, 22, 28, 0)');
+    bellyCore.addColorStop(0.65, rgba(shadeHex(sideCol, 0.45), 0.22));
+    bellyCore.addColorStop(1, 'rgba(235, 244, 240, 0.12)');
+    ctx.fillStyle = bellyCore;
+    ctx.fillRect(-0.36 * L, 0.12 * H, 0.88 * L, 0.46 * H);
+  }
+
   if (L >= 90) {
-    const flankSheen = ctx.createLinearGradient(0, -0.34 * H, 0, 0.08 * H);
-    flankSheen.addColorStop(0, 'rgba(255, 250, 232, 0.22)');
-    flankSheen.addColorStop(0.5, 'rgba(255, 248, 224, 0.08)');
+    const flankSheen = ctx.createLinearGradient(0, -0.38 * H, 0, 0.10 * H);
+    flankSheen.addColorStop(0, 'rgba(255, 252, 236, 0.28)');
+    flankSheen.addColorStop(0.5, 'rgba(255, 248, 224, 0.10)');
     flankSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = flankSheen;
   } else {
-    ctx.fillStyle = 'rgba(255, 250, 232, 0.14)';
+    ctx.fillStyle = 'rgba(255, 250, 232, 0.16)';
   }
   ctx.beginPath();
   ctx.ellipse(0.06 * L, -0.22 * H, 0.34 * L, 0.14 * H, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Fin-root ambient occlusion at dorsal, anal & caudal joints
+  if (L >= 55) {
+    ctx.fillStyle = rgba(shadeHex(backCol, 0.48), 0.22);
+    ctx.beginPath();
+    ctx.ellipse(-0.31 * L, peduncleY, 0.045 * L, 0.11 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Curved natural lateral line
   ctx.strokeStyle = cols.lateralCol;
@@ -746,6 +763,21 @@ export function drawFish(ctx, {
   ctx.beginPath();
   ctx.arc(eyeX - eyeR * 0.24, eyeY - eyeR * 0.24, Math.max(0.65, eyeR * 0.28), 0, Math.PI * 2);
   ctx.fill();
+  if (L >= 75) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.beginPath();
+    ctx.arc(eyeX + eyeR * 0.26, eyeY + eyeR * 0.24, Math.max(0.45, eyeR * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft pectoral fin-root shadow on body behind fin
+  if (L >= 55) {
+    const pRootX = -0.32 * L + 0.82 * L * arch.pectoral.s;
+    ctx.fillStyle = rgba(shadeHex(sideCol, 0.45), 0.24);
+    ctx.beginPath();
+    ctx.ellipse(pRootX - 0.02 * L, 0.15 * H, 0.03 * L, 0.07 * H, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Near-side pelvic & pectoral fins on top with outline and fin rays
   if (arch.pelvic) {

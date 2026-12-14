@@ -15,11 +15,12 @@ const STAINS = [
 const TREES = (() => {
   const rng = createRandom(409);
   const out = [];
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 38; i++) {
     out.push({
-      x: rng.range(110, 430),
-      y: rng.range(120, 410),
-      r: rng.range(6, 11),
+      x: rng.range(95, 415),
+      y: rng.range(122, 396),
+      r: rng.range(6.5, 11.5),
+      kind: i % 3 === 0 ? 'pine' : 'oak',
     });
   }
   return out;
@@ -27,37 +28,77 @@ const TREES = (() => {
 
 function drawMountainPeaks(ctx, peaks) {
   for (const [px, py, pw, ph] of peaks) {
-    ctx.fillStyle = 'rgba(220, 212, 198, 0.55)';
-    ctx.strokeStyle = 'rgba(107, 86, 66, 0.70)';
-    ctx.lineWidth = 1.2;
+    const apexX = px - pw * 0.08;
+    const apexY = py - ph;
+    const leftShoulderX = px - pw * 0.28;
+    const leftShoulderY = py - ph * 0.48;
+    const rightShoulderX = px + pw * 0.26;
+    const rightShoulderY = py - ph * 0.42;
+    const ridgeToeX = px + pw * 0.05;
+
+    // Soft foothill contour shadow under mountain base
+    ctx.fillStyle = 'rgba(130, 118, 102, 0.16)';
     ctx.beginPath();
-    ctx.moveTo(px - pw * 0.5, py);
-    ctx.lineTo(px, py - ph);
-    ctx.lineTo(px + pw * 0.5, py);
+    ctx.ellipse(px + pw * 0.12, py + 2, pw * 0.56, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lit left slope + cool shaded right slope
+    ctx.fillStyle = '#EAE2D2';
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.52, py);
+    ctx.lineTo(leftShoulderX, leftShoulderY);
+    ctx.lineTo(apexX, apexY);
+    ctx.lineTo(ridgeToeX, py);
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
 
-    // Hatching on right shaded slope
-    ctx.strokeStyle = 'rgba(107, 86, 66, 0.40)';
-    ctx.lineWidth = 1;
-    for (let h = 1; h <= 4; h++) {
-      const f = h / 5;
-      ctx.beginPath();
-      ctx.moveTo(px + f * 6, py - ph * (1 - f));
-      ctx.lineTo(px + pw * 0.42 * f, py - ph * (1 - f) + 10);
-      ctx.stroke();
-    }
+    ctx.fillStyle = '#C9BEAA';
+    ctx.beginPath();
+    ctx.moveTo(apexX, apexY);
+    ctx.lineTo(rightShoulderX, rightShoulderY);
+    ctx.lineTo(px + pw * 0.50, py);
+    ctx.lineTo(ridgeToeX, py);
+    ctx.closePath();
+    ctx.fill();
 
-    // Paper-100 snow cap
+    // Jagged snow cap following the lit slope farther down than shaded slope
     ctx.fillStyle = '#FBF5E8';
     ctx.beginPath();
-    ctx.moveTo(px, py - ph);
-    ctx.lineTo(px - pw * 0.16, py - ph * 0.68);
-    ctx.lineTo(px, py - ph * 0.74);
-    ctx.lineTo(px + pw * 0.16, py - ph * 0.68);
+    ctx.moveTo(apexX, apexY);
+    ctx.lineTo(apexX - pw * 0.16, py - ph * 0.60);
+    ctx.lineTo(apexX - pw * 0.04, py - ph * 0.70);
+    ctx.lineTo(apexX + pw * 0.04, py - ph * 0.64);
+    ctx.lineTo(apexX + pw * 0.15, py - ph * 0.72);
     ctx.closePath();
     ctx.fill();
+
+    ctx.strokeStyle = 'rgba(107, 86, 66, 0.74)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(px - pw * 0.52, py);
+    ctx.lineTo(leftShoulderX, leftShoulderY);
+    ctx.lineTo(apexX, apexY);
+    ctx.lineTo(rightShoulderX, rightShoulderY);
+    ctx.lineTo(px + pw * 0.50, py);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Winding central ridge spine & tight pen hatching along shaded facet
+    ctx.strokeStyle = 'rgba(107, 86, 66, 0.44)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(apexX, apexY);
+    ctx.quadraticCurveTo(px - pw * 0.01, py - ph * 0.46, ridgeToeX, py);
+    ctx.stroke();
+    for (let h = 1; h <= 6; h++) {
+      const f = h / 7;
+      const rx = apexX + (ridgeToeX - apexX) * f;
+      const ry = apexY + ph * f;
+      ctx.beginPath();
+      ctx.moveTo(rx + 2, ry);
+      ctx.lineTo(rx + pw * 0.34 * f, ry + 8);
+      ctx.stroke();
+    }
   }
 }
 
@@ -171,15 +212,51 @@ export function renderValleyMap(ctx, { unlockedWaters = ['willow'], frostyPlayab
   ctx.fillStyle = '#6B5642';
   ctx.fillText(mapMode === 'travel' ? 'travel between unlocked waters · 60 min' : 'a map of the valley', 640, 82);
 
-  // 3. Woods & meadows on left
+  // 3. Hand-inked illustrated woodland trees, meadow contours & winding creek on left
+  ctx.strokeStyle = 'rgba(107, 86, 66, 0.20)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(155, 290);
+  ctx.quadraticCurveTo(225, 265, 315, 325);
+  ctx.quadraticCurveTo(360, 355, 420, 352);
+  ctx.stroke();
+
   for (const t of TREES) {
-    ctx.fillStyle = 'rgba(126, 143, 106, 0.55)';
+    // Tiny trunk & cast shadow
+    ctx.fillStyle = 'rgba(107, 86, 66, 0.22)';
     ctx.beginPath();
-    ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+    ctx.ellipse(t.x + 2.5, t.y + t.r * 0.85, t.r * 0.65, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(107, 86, 66, 0.45)';
-    ctx.lineWidth = 1;
+
+    ctx.strokeStyle = '#6B5642';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(t.x, t.y + t.r * 0.35);
+    ctx.lineTo(t.x, t.y + t.r * 0.85);
     ctx.stroke();
+
+    if (t.kind === 'pine') {
+      ctx.fillStyle = 'rgba(92, 118, 86, 0.68)';
+      ctx.strokeStyle = 'rgba(72, 62, 48, 0.56)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(t.x, t.y - t.r * 1.1);
+      ctx.lineTo(t.x - t.r * 0.78, t.y + t.r * 0.45);
+      ctx.lineTo(t.x + t.r * 0.78, t.y + t.r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(116, 138, 96, 0.64)';
+      ctx.strokeStyle = 'rgba(84, 68, 52, 0.52)';
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r * 0.78, 0, Math.PI * 2);
+      ctx.arc(t.x - t.r * 0.42, t.y + 1.5, t.r * 0.54, 0, Math.PI * 2);
+      ctx.arc(t.x + t.r * 0.42, t.y + 1.5, t.r * 0.54, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   // Snowy mountains upper right (x 650-1220, y 100-230)
@@ -190,15 +267,45 @@ export function renderValleyMap(ctx, { unlockedWaters = ['willow'], frostyPlayab
     [1130, 224, 130, 82],
   ]);
 
-  // Willow Dock lake blob around (484, 360), 280 x 120
-  ctx.fillStyle = '#8FC3D9';
-  ctx.strokeStyle = 'rgba(107, 86, 66, 0.72)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.ellipse(484, 360, 140, 58, -0.06, 0, Math.PI * 2);
+  // Willow Dock organic cove shoreline + concentric bathymetry/ripple rings
+  const traceWillowShore = (scale = 1) => {
+    const s = scale;
+    ctx.beginPath();
+    ctx.moveTo(484 - 144 * s, 356);
+    ctx.bezierCurveTo(484 - 142 * s, 356 - 58 * s, 484 - 84 * s, 356 - 78 * s, 484 - 38 * s, 356 - 62 * s);
+    ctx.bezierCurveTo(484 - 6 * s, 356 - 50 * s, 484 + 18 * s, 356 - 70 * s, 484 + 62 * s, 356 - 58 * s);
+    ctx.bezierCurveTo(484 + 124 * s, 356 - 42 * s, 484 + 152 * s, 356 - 12 * s, 484 + 136 * s, 356 + 24 * s);
+    ctx.bezierCurveTo(484 + 122 * s, 356 + 56 * s, 484 + 64 * s, 356 + 72 * s, 484 + 14 * s, 356 + 60 * s);
+    ctx.bezierCurveTo(484 - 34 * s, 356 + 48 * s, 484 - 92 * s, 356 + 64 * s, 484 - 126 * s, 356 + 34 * s);
+    ctx.bezierCurveTo(484 - 144 * s, 356 + 18 * s, 484 - 146 * s, 356 + 8 * s, 484 - 144 * s, 356);
+    ctx.closePath();
+  };
+  ctx.fillStyle = 'rgba(130, 114, 88, 0.22)';
+  ctx.save();
+  ctx.translate(4, 5);
+  traceWillowShore(1.03);
   ctx.fill();
+  ctx.restore();
+
+  const wLakeG = ctx.createRadialGradient(475, 350, 12, 484, 360, 145);
+  wLakeG.addColorStop(0, '#9AD0E4');
+  wLakeG.addColorStop(1, '#6FA9C2');
+  ctx.fillStyle = wLakeG;
+  traceWillowShore(1);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(107, 86, 66, 0.80)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
-  // Ripple hatching + tiny dock
+
+  ctx.strokeStyle = 'rgba(251, 245, 232, 0.45)';
+  ctx.lineWidth = 1;
+  traceWillowShore(0.87);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(47, 111, 116, 0.20)';
+  traceWillowShore(0.72);
+  ctx.stroke();
+
+  // Ripple hatching + multi-plank timber dock with pilings & shadow
   ctx.strokeStyle = 'rgba(47, 111, 116, 0.35)';
   ctx.beginPath();
   ctx.moveTo(410, 355);
@@ -206,19 +313,52 @@ export function renderValleyMap(ctx, { unlockedWaters = ['willow'], frostyPlayab
   ctx.moveTo(430, 372);
   ctx.lineTo(525, 372);
   ctx.stroke();
-  ctx.fillStyle = '#6B3F2A';
-  ctx.fillRect(355, 354, 32, 8);
 
-  // Frostlight Shelf frozen lake around (796, 210), 260 x 100 (or ghostly unbuilt hint if not playable yet)
+  ctx.fillStyle = 'rgba(30, 48, 56, 0.26)';
+  ctx.fillRect(351, 357, 36, 9);
+  ctx.fillStyle = '#7C4B30';
+  ctx.strokeStyle = '#3C2518';
+  ctx.lineWidth = 1;
+  ctx.fillRect(349, 353, 35, 9);
+  ctx.strokeRect(349, 353, 35, 9);
+  ctx.beginPath();
+  for (let px = 354; px < 383; px += 5) {
+    ctx.moveTo(px, 353);
+    ctx.lineTo(px, 362);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#4E301F';
+  ctx.fillRect(378, 352, 3, 12);
+  ctx.fillRect(363, 352, 3, 12);
+
+  // Frostlight Shelf organic frozen lake shoreline + concentric ice rim + cracks + 3 dark holes
   ctx.save();
   if (!frostVisible) ctx.globalAlpha = 0.42;
-  ctx.fillStyle = '#DCEEFA';
-  ctx.strokeStyle = 'rgba(107, 86, 66, 0.72)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.ellipse(796, 218, 128, 48, 0.08, 0, Math.PI * 2);
+  const traceFrostShore = (scale = 1) => {
+    const s = scale;
+    ctx.beginPath();
+    ctx.moveTo(796 - 130 * s, 214);
+    ctx.bezierCurveTo(796 - 124 * s, 214 - 46 * s, 796 - 48 * s, 214 - 58 * s, 796 + 4 * s, 214 - 44 * s);
+    ctx.bezierCurveTo(796 + 48 * s, 214 - 32 * s, 796 + 86 * s, 214 - 54 * s, 796 + 118 * s, 214 - 22 * s);
+    ctx.bezierCurveTo(796 + 140 * s, 214 + 2 * s, 796 + 126 * s, 214 + 44 * s, 796 + 56 * s, 214 + 48 * s);
+    ctx.bezierCurveTo(796 - 6 * s, 214 + 52 * s, 796 - 46 * s, 214 + 62 * s, 796 - 98 * s, 214 + 40 * s);
+    ctx.bezierCurveTo(796 - 132 * s, 214 + 26 * s, 796 - 136 * s, 214 + 12 * s, 796 - 130 * s, 214);
+    ctx.closePath();
+  };
+  const fLakeG = ctx.createRadialGradient(786, 214, 14, 796, 218, 130);
+  fLakeG.addColorStop(0, '#EAF5FC');
+  fLakeG.addColorStop(1, '#C5DFEF');
+  ctx.fillStyle = fLakeG;
+  traceFrostShore(1);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(107, 86, 66, 0.80)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+  ctx.lineWidth = 1;
+  traceFrostShore(0.87);
+  ctx.stroke();
+
   // Crack lines & three dark ice holes
   ctx.strokeStyle = 'rgba(107, 134, 158, 0.55)';
   ctx.beginPath();
@@ -304,23 +444,39 @@ export function renderMiniValleyMap(ctx, w, h) {
     ctx.stroke();
   }
 
-  // Mountains top right with snow caps
+  // Asymmetric mountains top right with snow caps
   ctx.strokeStyle = '#6B5642';
   ctx.lineWidth = 1;
   for (const [px, py, ph] of [[w * 0.65, h * 0.34, 18], [w * 0.78, h * 0.30, 22], [w * 0.89, h * 0.35, 16]]) {
-    ctx.fillStyle = '#D0D9E3';
+    const ax = px - 2;
+    ctx.fillStyle = '#E6DEC9';
     ctx.beginPath();
-    ctx.moveTo(px - 14, py);
-    ctx.lineTo(px, py - ph);
-    ctx.lineTo(px + 14, py);
+    ctx.moveTo(px - 15, py);
+    ctx.lineTo(ax, py - ph);
+    ctx.lineTo(px + 1, py);
     ctx.closePath();
     ctx.fill();
+
+    ctx.fillStyle = '#C9C0AE';
+    ctx.beginPath();
+    ctx.moveTo(ax, py - ph);
+    ctx.lineTo(px + 14, py);
+    ctx.lineTo(px + 1, py);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(px - 15, py);
+    ctx.lineTo(ax, py - ph);
+    ctx.lineTo(px + 14, py);
+    ctx.closePath();
     ctx.stroke();
+
     ctx.fillStyle = '#FBF6EB';
     ctx.beginPath();
-    ctx.moveTo(px, py - ph);
-    ctx.lineTo(px - 5, py - ph * 0.65);
-    ctx.lineTo(px + 5, py - ph * 0.65);
+    ctx.moveTo(ax, py - ph);
+    ctx.lineTo(ax - 6, py - ph * 0.60);
+    ctx.lineTo(ax + 5, py - ph * 0.68);
     ctx.closePath();
     ctx.fill();
   }

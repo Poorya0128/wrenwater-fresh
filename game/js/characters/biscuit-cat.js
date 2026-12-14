@@ -22,6 +22,8 @@ export function drawBiscuit(ctx, {
 }) {
   const cScale = 0.56 + 0.44 * (palette?.light ?? 0.8);
   const rimHex = palette?.rim ?? '#FFE1C2';
+  const lightLeft = (palette?.celestial?.lightX ?? 480) < x;
+  const shDir = lightLeft ? 1 : -1;
   const ginger = mulLight('#E89643', cScale);
   const gingerLit = lightenHex(ginger, 0.16);
   const gingerShade = shadeHex(ginger, 0.24);
@@ -40,10 +42,14 @@ export function drawBiscuit(ctx, {
   ctx.translate(x, y + hopY);
   ctx.scale(BISCUIT_SCALE, BISCUIT_SCALE);
 
-  // 1. Contact shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  // 1. Directional cast shadow + tight contact AO
+  ctx.fillStyle = winter ? 'rgba(20, 38, 66, 0.30)' : 'rgba(24, 14, 8, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(0, 1 - hopY, 15.5, 3.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(shDir * 4.2, 1.1 - hopY, 17, 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(10, 8, 6, 0.32)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0.6 - hopY, 12.5, 2.3, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Optional Frostlight woven wicker basket
@@ -121,12 +127,18 @@ export function drawBiscuit(ctx, {
   ctx.closePath();
   ctx.fill();
 
-  // Back/haunch tiger stripes & soft cream chest ruff
+  // Back/haunch tiger stripes, soft cream chest ruff & chin ambient occlusion
   ctx.save();
   ctx.clip();
   ctx.fillStyle = cream;
   ctx.beginPath();
   ctx.ellipse(5.8, -12, 6.2, 8.8, 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft chin shadow cast onto upper chest ruff
+  ctx.fillStyle = rgba(gingerShade, 0.36);
+  ctx.beginPath();
+  ctx.ellipse(5.4, -20.5, 6.4, 3.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = stripeCol;
@@ -192,8 +204,12 @@ export function drawBiscuit(ctx, {
     ctx.stroke();
   }
 
-  // 5. Head drawn first, with feline ears blended cleanly into the skull contour
-  ctx.fillStyle = gingerLit;
+  // 5. Volumetric shaded head with feline ears blended cleanly into the skull contour
+  const catHeadG = ctx.createRadialGradient(lightLeft ? 1 : 9, -31, 2, 5, -27, 13);
+  catHeadG.addColorStop(0, gingerLit);
+  catHeadG.addColorStop(0.68, ginger);
+  catHeadG.addColorStop(1, gingerShade);
+  ctx.fillStyle = catHeadG;
   ctx.strokeStyle = out;
   ctx.lineWidth = 1.2;
   ctx.beginPath();

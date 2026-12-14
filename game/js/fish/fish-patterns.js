@@ -123,11 +123,12 @@ export function drawFishPattern(ctx, speciesId, pattern, { L, H, animTime, isNig
 
     if (pattern.highlight) {
       const hr = Math.max(1.0, rad * 0.78);
-      ctx.strokeStyle = rgba(pattern.highlight, (pattern.alpha ?? 0.42) * 0.72);
+      ctx.strokeStyle = rgba(pattern.highlight, (pattern.alpha ?? 0.42) * 0.78);
       ctx.lineWidth = lw * 0.75;
       ctx.beginPath();
       for (let c = 0; c < cols; c++) {
         for (let r = 0; r < rows; r++) {
+          if (r > rows * 0.65) continue; // sunlit upper & mid flank scales catch highlights
           const sx = -0.24 * L + c * dx + (r % 2) * (dx * 0.5) - lw * 0.7;
           const sy = -0.34 * H + r * dy - lw * 0.3;
           ctx.moveTo(sx + Math.cos(-Math.PI * 0.34) * hr, sy + Math.sin(-Math.PI * 0.34) * hr);

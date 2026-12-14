@@ -320,11 +320,17 @@ export function drawWren(ctx, {
   ctx.translate(x, y);
   ctx.scale(WREN_SCALE, WREN_SCALE);
 
-  // 1. Contact ground shadow
+  // 1. Directional colored cast shadow + tight contact AO beneath boots
   if (pose !== 'sitting') {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    const shDir = lightLeft ? 1 : -1;
+    const shCol = winter ? 'rgba(20, 38, 66, 0.34)' : 'rgba(22, 14, 8, 0.30)';
+    ctx.fillStyle = shCol;
     ctx.beginPath();
-    ctx.ellipse(0, 1, 20, 4.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(shDir * 5.5, 1.2, 22, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(10, 8, 6, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0.6, 15, 2.5, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -474,10 +480,10 @@ export function drawWren(ctx, {
   ctx.fill();
   ctx.stroke();
 
-  // Flared A-line coat body
-  const coatGrad = ctx.createLinearGradient(-14, topY, 16, hemY);
+  // Flared A-line coat body with volumetric cylindrical shading (no flat stripe block!)
+  const coatGrad = ctx.createLinearGradient(lightLeft ? -16 : 16, topY + 6, lightLeft ? 16 : -16, hemY);
   coatGrad.addColorStop(0, coatLit);
-  coatGrad.addColorStop(0.55, coatColor);
+  coatGrad.addColorStop(0.52, coatColor);
   coatGrad.addColorStop(1, coatShade);
 
   traceCoatBody(ctx, topY, hemY);
@@ -486,23 +492,40 @@ export function drawWren(ctx, {
 
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = rgba(coatShade, 0.40);
-  if (lightLeft) {
-    ctx.fillRect(4.5, topY - 2, 18, 46);
-  } else {
-    ctx.fillRect(-20, topY - 2, 16.5, 46);
+  // Soft smooth cylindrical side shadow away from key light + warm lantern/window bounce
+  const sideGrad = ctx.createLinearGradient(lightLeft ? 2 : -2, 0, lightLeft ? 17 : -17, 0);
+  sideGrad.addColorStop(0, rgba(coatShade, 0));
+  sideGrad.addColorStop(1, rgba(coatShade, 0.48));
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(-20, topY - 2, 40, 46);
+
+  if (palette?.isNight || (palette?.minute >= 1020 || palette?.minute < 420)) {
+    const warmBounce = ctx.createRadialGradient(-13, topY + 12, 1, -13, topY + 12, 22);
+    warmBounce.addColorStop(0, 'rgba(255, 198, 102, 0.32)');
+    warmBounce.addColorStop(1, 'rgba(255, 198, 102, 0)');
+    ctx.fillStyle = warmBounce;
+    ctx.fillRect(-20, topY - 2, 40, 46);
   }
-  ctx.strokeStyle = rgba(shadeHex(coatColor, 0.42), 0.46);
-  ctx.lineWidth = 1.25;
+
+  // Sculpted drapery folds (soft shadow trough + subtle lit ridge)
   ctx.lineCap = 'round';
   for (const [fx0, fy0, fx1, fy1] of [
     [-7, topY + 16, -11.5, hemY + 1],
     [-1.5, topY + 21, -3.5, hemY + 1],
     [8.5, topY + 16, 12.5, hemY + 1],
   ]) {
+    ctx.strokeStyle = rgba(shadeHex(coatColor, 0.42), 0.48);
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(fx0, fy0);
     ctx.quadraticCurveTo((fx0 + fx1) * 0.5, (fy0 + fy1) * 0.55, fx1, fy1);
+    ctx.stroke();
+
+    ctx.strokeStyle = rgba(coatLit, 0.36);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(fx0 + (lightLeft ? -1.1 : 1.1), fy0 + 1);
+    ctx.quadraticCurveTo((fx0 + fx1) * 0.5 + (lightLeft ? -1.1 : 1.1), (fy0 + fy1) * 0.55, fx1 + (lightLeft ? -1.1 : 1.1), fy1);
     ctx.stroke();
   }
   if (winter) {
@@ -633,16 +656,25 @@ export function drawWren(ctx, {
   // 6. Real sculpted 3/4 head, friendly face & layered chestnut hair (re-tracing path cleanly!)
   const fcY = topY - 14.0; // ~ -80
   traceHeadPath(ctx, fcY);
-  ctx.fillStyle = skinColor;
+  const headGrad = ctx.createRadialGradient(lightLeft ? -2 : 5, fcY - 2, 1, 1, fcY + 1, 13);
+  headGrad.addColorStop(0, lightenHex(skinColor, 0.08));
+  headGrad.addColorStop(0.7, skinColor);
+  headGrad.addColorStop(1, skinShade);
+  ctx.fillStyle = headGrad;
   ctx.fill();
 
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = rgba(skinShade, 0.34);
+  // Soft cheek/chin contour shadow + beanie brim cast shadow on forehead
+  ctx.fillStyle = rgba(skinShade, 0.36);
   ctx.beginPath();
   ctx.ellipse(-2, fcY + 10.6, 10.5, 3.8, -0.08, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = rgba(rimHex, 0.42);
+  ctx.fillStyle = rgba(skinShade, 0.30);
+  ctx.beginPath();
+  ctx.ellipse(0.5, fcY - 6.8, 12.5, 2.8, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = rgba(rimHex, 0.44);
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.arc(2.5, fcY, 9.8, lightLeft ? Math.PI * 0.78 : -Math.PI * 0.28, lightLeft ? Math.PI * 1.28 : Math.PI * 0.24);
@@ -810,20 +842,20 @@ export function drawWren(ctx, {
   }
   ctx.restore();
 
-  // Soft cloudy wool pom-pom
+  // Soft cloudy wool pom-pom with lower shade
   const pomX = -2.2;
   const pomY = beanieY - 13.8;
-  ctx.fillStyle = pomColor;
+  const pomG = ctx.createRadialGradient(pomX + (lightLeft ? -1.5 : 1.5), pomY - 1.5, 0.8, pomX, pomY, 5.2);
+  pomG.addColorStop(0, lightenHex(pomColor, 0.16));
+  pomG.addColorStop(0.65, pomColor);
+  pomG.addColorStop(1, shadeHex(pomColor, 0.22));
+  ctx.fillStyle = pomG;
   ctx.strokeStyle = ink(pomColor, 0.72);
   ctx.lineWidth = 1.0;
   ctx.beginPath();
   ctx.arc(pomX, pomY, 5.0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = lightenHex(pomColor, 0.14);
-  ctx.beginPath();
-  ctx.arc(pomX + 1.0, pomY - 1.1, 2.6, 0, Math.PI * 2);
-  ctx.fill();
 
   // 9. Rod & reel drawn BEFORE front arm + curled fingers so hands wrap naturally around the grip
   let tipLocal = null;

@@ -58,13 +58,27 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
   ctx.closePath();
   ctx.fill();
 
-  // Apron bib (#E9DCC0)
-  ctx.fillStyle = '#E9DCC0';
+  // Apron bib (#E9DCC0) with chin/shoulder shadow drape & subtle fabric folds
+  const apronGrad = ctx.createLinearGradient(0, -110, 0, 0);
+  apronGrad.addColorStop(0, '#EFE4CA');
+  apronGrad.addColorStop(0.25, '#E9DCC0');
+  apronGrad.addColorStop(1, '#D6C49E');
+  ctx.fillStyle = apronGrad;
   ctx.strokeStyle = outline('#C9B996');
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.roundRect(-40, -110, 80, 110, 8);
   ctx.fill();
+  ctx.stroke();
+
+  // Subtle fabric drape fold & pocket shadow
+  ctx.strokeStyle = rgba('#A89572', 0.34);
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-26, -100);
+  ctx.quadraticCurveTo(-28, -50, -24, -4);
+  ctx.moveTo(28, -100);
+  ctx.quadraticCurveTo(30, -50, 26, -4);
   ctx.stroke();
 
   // Cardigan buttons at x -8 (y -100, -76, -52, -28)
@@ -78,7 +92,7 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
     ctx.stroke();
   }
 
-  // Embroidered fish outline (#C9A04A) & pocket with two lures
+  // Embroidered fish outline (#C9A04A) & pocket with shadow + two lures
   ctx.strokeStyle = '#C9A04A';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -91,10 +105,17 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
   ctx.stroke();
 
   // Apron pocket & two small lures sticking out
+  ctx.fillStyle = 'rgba(72, 48, 28, 0.20)';
+  ctx.beginPath();
+  ctx.roundRect(7, -40, 26, 26, 4);
+  ctx.fill();
   ctx.fillStyle = '#D9C8A6';
+  ctx.strokeStyle = rgba('#9B8662', 0.55);
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.roundRect(6, -42, 26, 26, 4);
   ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = '#D9544D';
   ctx.beginPath();
   ctx.roundRect(12, -52, 5, 14, 2);
@@ -104,10 +125,14 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
   ctx.ellipse(22, -46, 3.5, 6, 0.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Chest fur
+  // 2. Chest fur + soft chin shadow cast downward from overhead lantern
   ctx.fillStyle = '#C9A27E';
   ctx.beginPath();
   ctx.ellipse(0, -122, 40, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(58, 34, 18, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(0, -124, 34, 12, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Head group (bob + nod)
@@ -264,7 +289,13 @@ export function drawOttilie(ctx, { x = 250, y = 560, animTime = 0, nodProgress =
 
   ctx.restore(); // head group
 
-  // 7. Paws on counter (left resting, right polishing a silver spoon lure)
+  // 7. Paws on counter with grounded contact shadows (left resting, right polishing a silver spoon lure)
+  ctx.fillStyle = 'rgba(26, 14, 6, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(-60, 2, 20, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(62 + polishOffset, 2, 20, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = '#6A452C';
   ctx.strokeStyle = outline('#4F3220');
   ctx.lineWidth = 1.5;

@@ -358,7 +358,13 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   }
   ctx.restore();
 
-  // Window frame, brass latch, inner highlight bevel & crossing muntins
+  // Window frame, sill recess shadow, brass latch, curved glass highlight & crossing muntins
+  ctx.strokeStyle = 'rgba(24, 14, 7, 0.42)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(130, 112, 69, Math.PI * 0.95, Math.PI * 1.95);
+  ctx.stroke();
+
   ctx.strokeStyle = '#7A4E32';
   ctx.lineWidth = 10;
   ctx.beginPath();
@@ -381,6 +387,12 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   ctx.lineTo(202, 112);
   ctx.moveTo(130, 40);
   ctx.lineTo(130, 184);
+  ctx.stroke();
+  // Soft glass reflection streak
+  ctx.strokeStyle = 'rgba(255, 250, 236, 0.20)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(130, 112, 54, Math.PI * 1.15, Math.PI * 1.42);
   ctx.stroke();
   ctx.fillStyle = '#C9A04A';
   ctx.fillRect(126, 178, 8, 5);
@@ -427,13 +439,16 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   ctx.textBaseline = 'middle';
   ctx.fillText('BIGGEST OF THE YEAR', 370, 87.5);
 
-  // 5. Three deep timber shelves (x 296-496 on y 150, 260, 370) with wall shadows & richer goods
+  // 5. Three deep timber shelves (x 296-496 on y 150, 260, 370) with directional cast wall shadows & corbels
   for (const sy of [150, 260, 370]) {
-    ctx.fillStyle = 'rgba(22, 12, 6, 0.36)';
-    ctx.fillRect(298, sy + 12, 198, 12);
+    const shG = ctx.createLinearGradient(0, sy + 12, 0, sy + 32);
+    shG.addColorStop(0, 'rgba(18, 9, 4, 0.48)');
+    shG.addColorStop(1, 'rgba(18, 9, 4, 0)');
+    ctx.fillStyle = shG;
+    ctx.fillRect(298, sy + 12, 200, 20);
     ctx.fillStyle = '#8A5A3C';
     ctx.fillRect(296, sy, 200, 14);
-    ctx.fillStyle = '#B88254';
+    ctx.fillStyle = '#C48D5E';
     ctx.fillRect(296, sy, 200, 2.5);
     ctx.fillStyle = '#533522';
     ctx.fillRect(312, sy + 14, 9, 14);
@@ -596,9 +611,14 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   // 8. Ottilie behind the counter (before counter front panel)
   drawOttilie(ctx, { x: 250, y: 560, animTime, nodProgress });
 
-  // 7. Rich oak countertop & raised cabinet paneling (x 0-520, y 560-800)
+  // 7. Rich oak countertop, deep overhang shadow & raised cabinet paneling (x 0-520, y 560-800)
   ctx.fillStyle = '#734930';
   ctx.fillRect(0, 576, 520, 224);
+  const underCounterSh = ctx.createLinearGradient(0, 576, 0, 598);
+  underCounterSh.addColorStop(0, 'rgba(20, 10, 4, 0.62)');
+  underCounterSh.addColorStop(1, 'rgba(20, 10, 4, 0)');
+  ctx.fillStyle = underCounterSh;
+  ctx.fillRect(0, 576, 520, 22);
   for (const rx of [16, 184, 352]) {
     ctx.fillStyle = '#633D28';
     ctx.fillRect(rx, 588, 154, 194);
@@ -614,10 +634,23 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   topG.addColorStop(1, '#7D4E30');
   ctx.fillStyle = topG;
   ctx.fillRect(0, 559, 520, 18);
+  // Warm overhead lantern specular reflection pool along countertop
+  const counterSheen = ctx.createRadialGradient(250, 563, 12, 250, 563, 180);
+  counterSheen.addColorStop(0, 'rgba(255, 226, 160, 0.36)');
+  counterSheen.addColorStop(1, 'rgba(255, 226, 160, 0)');
+  ctx.fillStyle = counterSheen;
+  ctx.fillRect(40, 559, 420, 10);
   ctx.fillStyle = '#DEB07E';
   ctx.fillRect(0, 559, 520, 2);
 
-  // Brass service bell + green cash tin + detailed open counter book
+  // Contact shadows + brass service bell + green cash tin + detailed open counter book
+  ctx.fillStyle = 'rgba(24, 12, 6, 0.36)';
+  ctx.beginPath();
+  ctx.ellipse(412, 560, 14, 2.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(464, 560, 31, 3.0, 0, 0, Math.PI * 2);
+  ctx.ellipse(69, 559.5, 45, 2.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = '#C9A04A';
   ctx.strokeStyle = '#7D5E18';
   ctx.lineWidth = 1;
@@ -625,6 +658,10 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   ctx.arc(412, 557, 11, Math.PI, 0);
   ctx.fill();
   ctx.stroke();
+  ctx.fillStyle = '#FFF5D0';
+  ctx.beginPath();
+  ctx.arc(409, 551, 2.0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = '#F5DF96';
   ctx.beginPath();
   ctx.arc(412, 545, 2.2, 0, Math.PI * 2);
