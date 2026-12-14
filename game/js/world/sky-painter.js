@@ -116,14 +116,17 @@ function buildClouds(weatherId, layer, auroraOn) {
     const cx = (i / count) * (STAGE_WIDTH + 260) - 130 + rng.range(-36, 36);
     const cy = rng.range(yMin, yMax);
     const puffs = [];
-    const puffCount = rng.int(6, 10);
+    const puffCount = rng.int(7, 11);
+    const peakBias = rng.range(-0.34, 0.34);
     for (let p = 0; p < puffCount; p++) {
-      const rx = rng.range(28, 66) * scale;
-      const ry = rx * rng.range(0.28, 0.42);
       const offsetFrac = (p / Math.max(1, puffCount - 1) - 0.5) * 2.0;
+      const distFromCrown = Math.min(1.2, Math.abs(offsetFrac - peakBias));
+      const rx = rng.range(26, 68) * scale * (1.06 - distFromCrown * 0.22);
+      const isCrown = distFromCrown < 0.42;
+      const ry = rx * rng.range(isCrown ? 0.42 : 0.26, isCrown ? 0.62 : 0.38);
       puffs.push({
-        dx: offsetFrac * 78 * scale + rng.range(-10, 10) * scale,
-        dy: -Math.abs(1 - Math.abs(offsetFrac)) * 10 * scale + rng.range(-3, 3) * scale,
+        dx: offsetFrac * 84 * scale + rng.range(-12, 12) * scale,
+        dy: -(1.0 - distFromCrown * 0.85) * 18 * scale + rng.range(-4, 3) * scale,
         rx,
         ry,
       });

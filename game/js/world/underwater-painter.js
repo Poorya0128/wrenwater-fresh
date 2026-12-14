@@ -417,40 +417,72 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
     }
   }
 
-  // Submerged gnarled roots embedded under the dock bank at Willow (shaded bark + upper light + soil pocket)
+  // Submerged gnarled tapered roots under the dock bank at Willow (forking rootlets, crevice AO, bark light)
   if (!isFrost) {
-    const rootDark = mixHex('#271D15', palette.water.floorBottom, 0.30);
+    const rootDark = mixHex('#231911', palette.water.floorBottom, 0.28);
     const rootMain = mixHex('#493627', palette.water.floorBottom, 0.32);
-    const rootLit = mixHex('#6E523B', palette.water.floorTop, 0.30);
-    ctx.lineCap = 'round';
-    const rootCurves = [
-      [18, 326, 66, 365, 130, 412, 7.5],
-      [44, 340, 108, 378, 175, 396, 5.2],
-      [96, 365, 152, 418, 224, 448, 4.5],
-      [148, 386, 198, 434, 265, 488, 3.6],
-      [68, 368, 92, 405, 118, 434, 2.8],
+    const rootLit = mixHex('#75583F', palette.water.floorTop, 0.30);
+    const roots = [
+      { pts: [[8, 322], [44, 344], [78, 376], [116, 404], [146, 422]], w0: 11.5, w1: 1.6 },
+      { pts: [[28, 332], [68, 356], [118, 374], [154, 386], [186, 396]], w0: 8.2, w1: 1.4 },
+      { pts: [[82, 366], [112, 400], [156, 426], [202, 446], [238, 456]], w0: 7.0, w1: 1.2 },
+      { pts: [[134, 386], [164, 422], [198, 444], [242, 474], [274, 492]], w0: 5.8, w1: 1.0 },
+      { pts: [[56, 358], [76, 388], [94, 412], [118, 436]], w0: 4.6, w1: 0.9 },
+      { pts: [[118, 374], [142, 386], [164, 402]], w0: 3.4, w1: 0.8 },
     ];
-    for (const [x0, y0, cx, cy, x1, y1, w] of rootCurves) {
-      // Dark crevice shadow
-      ctx.strokeStyle = rgba(rootDark, 0.65);
-      ctx.lineWidth = w + 2.4;
+    for (const root of roots) {
+      const p = root.pts;
+      const topSide = [];
+      const botSide = [];
+      for (let i = 0; i < p.length; i++) {
+        const t = i / (p.length - 1);
+        const s = Math.pow(t, 0.78);
+        const halfW = (root.w0 + (root.w1 - root.w0) * s) * 0.5;
+        const prev = p[Math.max(0, i - 1)];
+        const next = p[Math.min(p.length - 1, i + 1)];
+        const tx = next[0] - prev[0];
+        const ty = next[1] - prev[1];
+        const len = Math.hypot(tx, ty) || 1;
+        const nx = ty / len;
+        const ny = -tx / len;
+        topSide.push([p[i][0] + nx * halfW, p[i][1] + ny * halfW]);
+        botSide.push([p[i][0] - nx * halfW, p[i][1] - ny * halfW]);
+      }
+      // Crevice contact shadow underneath root into lakebed silt
+      ctx.fillStyle = rgba(rootDark, 0.58);
       ctx.beginPath();
-      ctx.moveTo(x0, y0 + 1.5);
-      ctx.quadraticCurveTo(cx, cy + 1.5, x1, y1 + 1.5);
+      ctx.moveTo(topSide[0][0], topSide[0][1] + 2.2);
+      for (let i = 1; i < topSide.length; i++) ctx.lineTo(topSide[i][0], topSide[i][1] + 2.2);
+      for (let i = botSide.length - 1; i >= 0; i--) ctx.lineTo(botSide[i][0] - 0.5, botSide[i][1] + 2.8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Main tapered organic root body
+      ctx.fillStyle = rgba(rootMain, 0.90);
+      ctx.beginPath();
+      ctx.moveTo(topSide[0][0], topSide[0][1]);
+      for (let i = 1; i < topSide.length; i++) ctx.lineTo(topSide[i][0], topSide[i][1]);
+      for (let i = botSide.length - 1; i >= 0; i--) ctx.lineTo(botSide[i][0], botSide[i][1]);
+      ctx.closePath();
+      ctx.fill();
+
+      // Directional upper bark highlight + central wood grain crease
+      ctx.strokeStyle = rgba(rootLit, 0.58);
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p[0][0] + 1, p[0][1] - root.w0 * 0.22);
+      for (let i = 1; i < p.length - 1; i++) {
+        const t = i / (p.length - 1);
+        ctx.lineTo(p[i][0], p[i][1] - (root.w0 + (root.w1 - root.w0) * t) * 0.20);
+      }
       ctx.stroke();
-      // Main root body
-      ctx.strokeStyle = rgba(rootMain, 0.88);
-      ctx.lineWidth = w;
+
+      ctx.strokeStyle = rgba(rootDark, 0.42);
+      ctx.lineWidth = 1.0;
       ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo(cx, cy, x1, y1);
-      ctx.stroke();
-      // Upper bark rim
-      ctx.strokeStyle = rgba(rootLit, 0.55);
-      ctx.lineWidth = Math.max(1, w * 0.32);
-      ctx.beginPath();
-      ctx.moveTo(x0 + 0.5, y0 - w * 0.25);
-      ctx.quadraticCurveTo(cx + 0.5, cy - w * 0.25, x1, y1 - w * 0.2);
+      ctx.moveTo(p[0][0], p[0][1] + root.w0 * 0.10);
+      for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]);
       ctx.stroke();
     }
   }
