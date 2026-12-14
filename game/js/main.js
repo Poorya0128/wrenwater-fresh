@@ -978,6 +978,20 @@ async function boot() {
       const water = waterById(view.waterId);
       ensureSchool(view.waterId, s.minute, s.aurora);
       const weatherId = s.weatherToday?.[view.waterId] || 'clear';
+      const rodItem = itemById(s.equipped.rod);
+      const reelItem = itemById(s.equipped.reel);
+      const lineItem = itemById(s.equipped.line);
+      const leanVal = state.session.photoLean ?? currentLean;
+      let pose = view.state;
+      if (pose === 'flying' || castAnimElapsed > 0) pose = 'cast';
+      else if (pose === 'landing' && cheerTimer > 0) pose = 'landed';
+      else if (['lost', 'over', 'splashdown', 'sinking', 'skitter', 'showcase'].includes(pose)) {
+        pose = 'waiting';
+      }
+      const isWinter = view.waterId === 'frostlight';
+      const resolvedPose = isWinter ? 'bucket' : pose;
+      let drawnWrenInfo = null;
+
       let rigCbs = null;
       const getRigCbs = (pal) => {
         if (!rigCbs) {
@@ -987,22 +1001,14 @@ async function boot() {
             palette: pal,
             animTime: state.animTime,
             reduceMotion: redMotion,
+            pose: resolvedPose,
+            lean: leanVal,
+            power: view.power,
+            castElapsed: castAnimElapsed,
           });
         }
         return rigCbs;
       };
-
-      // Resolve Wren pose
-      let pose = view.state;
-      if (pose === 'flying' || castAnimElapsed > 0) pose = 'cast';
-      else if (pose === 'landing' && cheerTimer > 0) pose = 'landed';
-      else if (pose === 'lost' || pose === 'over' || pose === 'splashdown' || pose === 'sinking' || pose === 'skitter' || pose === 'showcase') {
-        pose = 'waiting';
-      }
-      const leanVal = state.session.photoLean ?? currentLean;
-      const rodItem = itemById(s.equipped.rod);
-      const reelItem = itemById(s.equipped.reel);
-      let drawnWrenInfo = null;
 
       worldCtx.save();
       worldCtx.translate(0, 64);
@@ -1029,8 +1035,6 @@ async function boot() {
           getRigCbs(pal).drawSurfaceRig(ctx);
         },
         drawCharacters(ctx, pal) {
-          const isWinter = view.waterId === 'frostlight';
-          const resolvedPose = isWinter ? 'bucket' : pose;
           const canUseIdleCache = !state.flags.photo
             && (resolvedPose === 'bucket' || resolvedPose === 'ready')
             && leanVal === 0
@@ -1042,8 +1046,8 @@ async function boot() {
             && typeof document !== 'undefined';
 
           if (canUseIdleCache) {
-            const animSlot = redMotion ? 0 : Math.floor(state.animTime * 2);
-            const charKey = `${view.waterId}|${resolvedPose}|${s.equipped.rod}|${s.equipped.reel}|${Math.round(pal.light * 20)}|${pal.isNight ? 1 : 0}|${animSlot}`;
+            const animSlot = redMotion ? 0 : Math.floor(state.animTime * 0.8);
+            const charKey = `${view.waterId}|${resolvedPose}|${s.equipped.rod}|${s.equipped.reel}|${s.equipped.line}|${Math.round(pal.light * 20)}|${pal.isNight ? 1 : 0}|${animSlot}`;
             if (!idleCharCache || idleCharCache.key !== charKey) {
               const ox = 55;
               const oy = 68;
@@ -1078,7 +1082,7 @@ async function boot() {
                 lean: 0,
                 castElapsed: 0,
                 winter: isWinter,
-                drawRodFn: makeRodDrawer(rodItem, reelItem, pal, 0, null),
+                drawRodFn: makeRodDrawer(rodItem, reelItem, pal, 0, null, lineItem),
               });
               cCtx.restore();
               idleCharCache = { key: charKey, canvas: c, ctx: cCtx, ox, oy, wrenInfo };
@@ -1097,7 +1101,13 @@ async function boot() {
             hopProgress: biscuitHop > 0 ? 1 - biscuitHop : 0,
             winter: isWinter,
           });
-          const pullTarget = view.fightFishPos ? { x: view.fightFishPos.x, y: view.fightFishPos.y } : null;
+          const pullTarget = view.fightFishPos
+            ? { x: view.fightFishPos.x, y: view.fightFishPos.y }
+            : ['splashdown', 'sinking', 'waiting', 'biting'].includes(view.state)
+              ? { x: view.floatX + (view.floatOffset?.sidePx || 0), y: 244 + (view.floatOffset?.downPx || 0) }
+              : view.state === 'landing' && view.landing?.point
+                ? view.landing.point
+                : null;
           drawnWrenInfo = drawWren(ctx, {
             x: isWinter ? 150 : 120,
             y: isWinter ? 266 : 268,
@@ -1108,11 +1118,19 @@ async function boot() {
             lean: leanVal,
             castElapsed: castAnimElapsed,
             winter: isWinter,
-            drawRodFn: makeRodDrawer(rodItem, reelItem, pal, view.fight?.T || 0, pullTarget),
+            drawRodFn: makeRodDrawer(rodItem, reelItem, pal, view.fight?.T || 0, pullTarget, lineItem),
           });
         },
         drawAboveLine(ctx, pal) {
-          const tip = computeStageRodTip({ wrenResult: drawnWrenInfo, view });
+          const tip = computeStageRodTip({
+            wrenResult: drawnWrenInfo,
+            view,
+            animTime: state.animTime,
+            pose: resolvedPose,
+            power: view.power,
+            lean: leanVal,
+            castElapsed: castAnimElapsed,
+          });
           getRigCbs(pal).drawAboveLine(ctx, pal, tip);
         },
         drawLeapingOrLandedFish(ctx, pal) {

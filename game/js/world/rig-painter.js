@@ -6,19 +6,89 @@ import { canvasFont } from '../core/font-loader.js';
 import { WY, STAGE_WIDTH, floorDepthAt, depthToStageY, distanceToStageX, waterById } from '../data/waters.js';
 import { itemById } from '../data/tackle-catalog.js';
 import { speciesById } from '../data/species-roster.js';
-import { rodGeometry, lineCurve, tensionColor } from '../fishing/line-rig.js';
+import { lineCurve, tensionColor } from '../fishing/line-rig.js';
 import { archetypeById } from '../fish/fish-archetypes.js';
 import { lookById } from '../fish/fish-looks.js';
 import { drawnFishLength, fishBoundingBox, drawFish } from '../fish/fish-painter.js';
+import { computeWrenRodAnchor } from '../characters/wren-angler.js';
+
+const FOREGRIP_END_U = 27;
+const BLANK_LEN = 123;
+
+function solveBlankCurve(butt, u, tension = 0, stageToLocal = null, pullPointStage = null) {
+  const foreEnd = { x: butt.x + u.x * FOREGRIP_END_U, y: butt.y + u.y * FOREGRIP_END_U };
+  const p0 = { x: foreEnd.x + u.x * BLANK_LEN, y: foreEnd.y + u.y * BLANK_LEN };
+  let tip = p0;
+  let control = { x: foreEnd.x + u.x * (BLANK_LEN * 0.48), y: foreEnd.y + u.y * (BLANK_LEN * 0.48) };
+
+  const activeT = clamp(tension, 0, 1.25);
+  const localPull = pullPointStage
+    ? (typeof stageToLocal === 'function'
+      ? stageToLocal(pullPointStage)
+      : { x: butt.x + (pullPointStage.x - 120), y: butt.y + (pullPointStage.y - 260) })
+    : null;
+
+  if ((activeT > 0.01 || localPull) && (activeT > 0.01 || pullPointStage)) {
+    const bendPx = activeT > 0.01 ? 7 + activeT * 32 : 2.0;
+    let vx = 0;
+    let vy = 1;
+    if (localPull) {
+      const pdx = localPull.x - p0.x;
+      const pdy = localPull.y - p0.y;
+      const pLen = Math.hypot(pdx, pdy);
+      if (pLen > 1e-4) {
+        vx = pdx / pLen;
+        vy = pdy / pLen;
+      }
+    }
+    const p1x = p0.x + bendPx * vx;
+    const p1y = p0.y + bendPx * vy;
+    const chord = BLANK_LEN * (1 - 0.14 * clamp(activeT, 0, 1));
+    const dx = p1x - foreEnd.x;
+    const dy = p1y - foreEnd.y;
+    const dLen = Math.hypot(dx, dy) || 1;
+    tip = {
+      x: foreEnd.x + (dx / dLen) * chord,
+      y: foreEnd.y + (dy / dLen) * chord,
+    };
+    const ctrlDist = chord * (0.48 - 0.06 * clamp(activeT, 0, 1));
+    control = {
+      x: foreEnd.x + u.x * ctrlDist,
+      y: foreEnd.y + u.y * ctrlDist,
+    };
+  }
+
+  const ptAt = (t) => {
+    const m = 1 - t;
+    return {
+      x: m * m * foreEnd.x + 2 * m * t * control.x + t * t * tip.x,
+      y: m * m * foreEnd.y + 2 * m * t * control.y + t * t * tip.y,
+    };
+  };
+  const tanAt = (t) => {
+    const m = 1 - t;
+    const dx = 2 * m * (control.x - foreEnd.x) + 2 * t * (tip.x - control.x);
+    const dy = 2 * m * (control.y - foreEnd.y) + 2 * t * (tip.y - control.y);
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: dx / len, y: dy / len };
+  };
+  const tipTan = tanAt(1);
+  const tipRing = {
+    x: tip.x + tipTan.x * 1.4 - tipTan.y * 0.7,
+    y: tip.y + tipTan.y * 1.4 + tipTan.x * 0.7,
+  };
+  return { foreEnd, control, tip, tipRing, ptAt, tanAt };
+}
 
 /**
  * Draws the custom bent rod attached to Wren's hands inside drawWren's transformed space.
  */
-export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPointStage = null, buttStage = { x: 112, y: 212 }) {
+export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPointStage = null, lineItem = null) {
   const cScale = 0.52 + 0.48 * (palette?.light ?? 0.8);
   const blankCol = mulLight(rodItem?.blankHex || '#B98B5A', cScale);
   const wrapCol = mulLight(rodItem?.wrapHex || '#6B4426', cScale);
   const reelCol = mulLight(reelItem?.colorHex || '#B4BAC4', cScale);
+  const lineCol = tensionColor(clamp(tension, 0, 1), lineItem?.colorHex || '#E8E3D5');
   const isBamboo = rodItem?.id === 'reedcane';
   const isCarbon = rodItem?.id === 'heron-carbon' || rodItem?.id === 'starlit-spey';
   const isStarlit = rodItem?.id === 'starlit-spey';
@@ -26,43 +96,27 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
   const foregripCol = mulLight(isStarlit ? '#D8BA7C' : isCarbon ? '#1FA6A6' : '#C89E6E', cScale);
   const seatMetal = mulLight(isStarlit ? '#E6C978' : isCarbon ? '#8FA2B4' : '#C9A04A', cScale);
 
-  return function drawRodInLocal(ctx, { butt, angleRad, u }) {
-    const angleDeg = (angleRad * 180) / Math.PI;
-    const bendPx = tension > 0.01 ? 8 + clamp(tension, 0, 1.2) * 34 : 0;
-    const localPull = pullPointStage
-      ? { x: butt.x + (pullPointStage.x - buttStage.x), y: butt.y + (pullPointStage.y - buttStage.y) }
-      : { x: butt.x + 150, y: butt.y + 80 };
-    const geom = rodGeometry(butt, angleDeg, tension, localPull, bendPx);
-    const ptAt = (t) => {
-      const m = 1 - t;
-      return {
-        x: m * m * butt.x + 2 * m * t * geom.control.x + t * t * geom.tip.x,
-        y: m * m * butt.y + 2 * m * t * geom.control.y + t * t * geom.tip.y,
-      };
-    };
-    const tanAt = (t) => {
-      const m = 1 - t;
-      const dx = 2 * m * (geom.control.x - butt.x) + 2 * t * (geom.tip.x - geom.control.x);
-      const dy = 2 * m * (geom.control.y - butt.y) + 2 * t * (geom.tip.y - geom.control.y);
-      const len = Math.hypot(dx, dy) || 1;
-      return { x: dx / len, y: dy / len };
-    };
+  return function drawRodInLocal(ctx, { butt, u, stageToLocal = null }) {
+    const blank = solveBlankCurve(butt, u, tension, stageToLocal, pullPointStage);
+    const { ptAt, tanAt } = blank;
+    const reelNormX = -u.y;
+    const reelNormY = u.x;
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 1. Dark outline & tapered multi-segment rod blank (butt -> tip)
-    const segs = 6;
+    // 1. Dark outline & tapered multi-segment rod blank starting rigidly at foregrip ferrule
+    const segs = 7;
     const outlineCol = rgba(mixHex(blankCol, '#0D0805', 0.65), 0.78);
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs;
       const t1 = (i + 1) / segs;
       const p0 = ptAt(t0);
       const p1 = ptAt(t1);
-      const w = lerp(3.4, 1.05, t0);
+      const w = lerp(3.0, 1.0, t0);
       ctx.strokeStyle = outlineCol;
-      ctx.lineWidth = w + 1.5;
+      ctx.lineWidth = w + 1.4;
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
@@ -73,7 +127,7 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
       const t1 = (i + 1) / segs;
       const p0 = ptAt(t0);
       const p1 = ptAt(t1);
-      const w = lerp(3.2, 1.0, t0);
+      const w = lerp(2.8, 0.95, t0);
       ctx.strokeStyle = blankCol;
       ctx.lineWidth = w;
       ctx.beginPath();
@@ -81,50 +135,54 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
       ctx.lineTo(p1.x, p1.y);
       ctx.stroke();
 
-      // Subtle glossy top highlight along blank
+      // Glossy top highlight along blank
       ctx.strokeStyle = rgba(mixHex(blankCol, '#FFFFFF', 0.45), 0.42);
       ctx.lineWidth = Math.max(0.55, w * 0.28);
       ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y - 0.6);
-      ctx.lineTo(p1.x, p1.y - 0.5);
+      ctx.moveTo(p0.x, p0.y - 0.55);
+      ctx.lineTo(p1.x, p1.y - 0.45);
       ctx.stroke();
     }
 
-    // 2. Bamboo nodes or metallic wrap rings + line guide rings along blank
-    const guideTs = [0.26, 0.42, 0.58, 0.73, 0.87, 1.0];
+    // 2. Guide wraps + metal O-rings strictly on reel side of the flexing blank
+    const guideTs = [0.16, 0.34, 0.52, 0.69, 0.85, 1.0];
+    const guideRings = [];
     for (let gi = 0; gi < guideTs.length; gi++) {
       const t = guideTs[gi];
       const gp = ptAt(t);
       const gt = tanAt(t);
-      // Normal pointing down/right away from top side
-      const nx = -gt.y;
-      const ny = gt.x;
-      const sideSign = ny >= 0 ? 1 : -1;
-      const stand = lerp(4.2, 1.8, t) * sideSign;
-      const ringR = lerp(2.0, 1.15, t);
+      let nx = -gt.y;
+      let ny = gt.x;
+      if (nx * reelNormX + ny * reelNormY < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const isTip = gi === guideTs.length - 1;
+      const stand = isTip ? 0.7 : lerp(4.0, 1.8, t);
+      const ringR = isTip ? 1.15 : lerp(1.9, 1.15, t);
 
-      // Decorative thread wrap collar
       ctx.strokeStyle = wrapCol;
-      ctx.lineWidth = lerp(3.6, 1.6, t);
+      ctx.lineWidth = lerp(3.4, 1.6, t);
       ctx.beginPath();
-      ctx.moveTo(gp.x - gt.x * 1.5, gp.y - gt.y * 1.5);
-      ctx.lineTo(gp.x + gt.x * 1.5, gp.y + gt.y * 1.5);
+      ctx.moveTo(gp.x - gt.x * 1.4, gp.y - gt.y * 1.4);
+      ctx.lineTo(gp.x + gt.x * 1.4, gp.y + gt.y * 1.4);
       ctx.stroke();
 
-      if (isBamboo && gi < guideTs.length - 1) {
+      if (isBamboo && !isTip) {
         ctx.strokeStyle = rgba('#3A2410', 0.65);
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.15;
         ctx.beginPath();
-        ctx.moveTo(gp.x - nx * 1.8, gp.y - ny * 1.8);
-        ctx.lineTo(gp.x + nx * 1.8, gp.y + ny * 1.8);
+        ctx.moveTo(gp.x - nx * 1.7, gp.y - ny * 1.7);
+        ctx.lineTo(gp.x + nx * 1.7, gp.y + ny * 1.7);
         ctx.stroke();
       }
 
-      // Guide foot + metallic O-ring
-      const rx = gp.x + nx * stand;
-      const ry = gp.y + ny * stand;
+      const rx = isTip ? blank.tipRing.x : gp.x + nx * stand;
+      const ry = isTip ? blank.tipRing.y : gp.y + ny * stand;
+      guideRings.push({ x: rx, y: ry });
+
       ctx.strokeStyle = seatMetal;
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = 0.95;
       ctx.beginPath();
       ctx.moveTo(gp.x, gp.y);
       ctx.lineTo(rx, ry);
@@ -136,11 +194,11 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
       ctx.stroke();
     }
 
-    // 3. Contoured rear handle, metallic reel seat, and foregrip
+    // 3. Contoured rigid rear handle, metallic reel seat, and foregrip
     const buttBack = { x: butt.x - u.x * 10, y: butt.y - u.y * 10 };
     const gripEnd = { x: butt.x + u.x * 8, y: butt.y + u.y * 8 };
     const seatEnd = { x: butt.x + u.x * 18, y: butt.y + u.y * 18 };
-    const foreEnd = { x: butt.x + u.x * 27, y: butt.y + u.y * 27 };
+    const foreEnd = blank.foreEnd;
 
     ctx.strokeStyle = outlineCol;
     ctx.lineWidth = 6.2;
@@ -151,6 +209,18 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
     ctx.strokeStyle = handleCol;
     ctx.lineWidth = 4.6;
     ctx.stroke();
+
+    // Subtle cork grain seams on rear grip
+    ctx.strokeStyle = rgba('#4D3219', 0.28);
+    ctx.lineWidth = 0.8;
+    for (const gu of [-4, 1, 5]) {
+      const gx = butt.x + u.x * gu;
+      const gy = butt.y + u.y * gu;
+      ctx.beginPath();
+      ctx.moveTo(gx - reelNormX * 1.8, gy - reelNormY * 1.8);
+      ctx.lineTo(gx + reelNormX * 1.8, gy + reelNormY * 1.8);
+      ctx.stroke();
+    }
 
     // Brass / chrome butt cap
     ctx.fillStyle = seatMetal;
@@ -170,7 +240,7 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
     ctx.stroke();
 
     ctx.strokeStyle = foregripCol;
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(seatEnd.x, seatEnd.y);
     ctx.lineTo(foreEnd.x, foreEnd.y);
@@ -179,17 +249,15 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
     // 4. Detailed spinning/centrepin reel clamped beneath the reel seat
     const seatMidX = (gripEnd.x + seatEnd.x) * 0.5;
     const seatMidY = (gripEnd.y + seatEnd.y) * 0.5;
-    const reelNormX = -u.y;
-    const reelNormY = u.x;
-    const rx = seatMidX + reelNormX * 7.2;
-    const ry = seatMidY + reelNormY * 7.2;
+    const rcx = seatMidX + reelNormX * 7.2;
+    const rcy = seatMidY + reelNormY * 7.2;
 
     // Reel foot stem
     ctx.strokeStyle = seatMetal;
     ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.moveTo(seatMidX, seatMidY);
-    ctx.lineTo(rx, ry);
+    ctx.lineTo(rcx, rcy);
     ctx.stroke();
 
     // Outer spool drum + wound line + inner arbor + crank arm
@@ -197,54 +265,78 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
     ctx.strokeStyle = rgba(mixHex(reelCol, '#0D0906', 0.62), 0.85);
     ctx.lineWidth = 1.15;
     ctx.beginPath();
-    ctx.arc(rx, ry, 5.8, 0, Math.PI * 2);
+    ctx.arc(rcx, rcy, 5.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.strokeStyle = rgba('#F4F0E0', 0.55);
     ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(rx, ry, 3.6, 0, Math.PI * 2);
+    ctx.arc(rcx, rcy, 3.6, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = seatMetal;
     ctx.beginPath();
-    ctx.arc(rx, ry, 2.0, 0, Math.PI * 2);
+    ctx.arc(rcx, rcy, 2.0, 0, Math.PI * 2);
     ctx.fill();
 
     // Crank arm & knob
     ctx.strokeStyle = mulLight('#4A3628', cScale);
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(rx + 4.8, ry + 2.8);
+    ctx.moveTo(rcx, rcy);
+    ctx.lineTo(rcx + 4.8, rcy + 2.8);
     ctx.stroke();
     ctx.fillStyle = mulLight('#2B1D14', cScale);
     ctx.beginPath();
-    ctx.arc(rx + 5.2, ry + 3.0, 1.5, 0, Math.PI * 2);
+    ctx.arc(rcx + 5.2, rcy + 3.0, 1.5, 0, Math.PI * 2);
     ctx.fill();
 
+    // 5. Continuous visible fishing line threaded from reel spool through every guide ring to the tip-top ring
+    const spoolExitX = rcx + u.x * 3.8 - reelNormX * 2.2;
+    const spoolExitY = rcy + u.y * 3.8 - reelNormY * 2.2;
+    ctx.strokeStyle = rgba(lineCol, 0.88);
+    ctx.lineWidth = tension > 0.85 ? 1.4 : 1.05;
+    ctx.beginPath();
+    ctx.moveTo(spoolExitX, spoolExitY);
+    for (const gr of guideRings) {
+      ctx.lineTo(gr.x, gr.y);
+    }
+    ctx.stroke();
+
     ctx.restore();
-    return geom.tip;
+    return blank.tipRing;
   };
 }
 
 /**
- * Computes stage-space rod tip coordinates matching makeRodDrawer geometry.
+ * Computes exact stage-space rod tip matching makeRodDrawer & drawWren geometry.
  */
-export function computeStageRodTip({ wrenResult, view }) {
+export function computeStageRodTip({ wrenResult, view, animTime = 0, pose = null, power = 0, lean = 0, castElapsed = 0 }) {
   if (wrenResult?.tipStage) return wrenResult.tipStage;
-  const butt = wrenResult?.buttStage || { x: 112, y: 212 };
-  const angleDeg = ((wrenResult?.angleRad ?? -0.55) * 180) / Math.PI;
+  const isWinter = view?.waterId === 'frostlight';
+  const resolvedPose = pose || (view?.state === 'flying' ? 'cast' : ['lost', 'over', 'splashdown', 'sinking', 'skitter', 'showcase'].includes(view?.state) ? 'waiting' : (view?.state || 'ready'));
+  const anchor = computeWrenRodAnchor({
+    x: isWinter ? 150 : 120,
+    y: isWinter ? 266 : 268,
+    animTime,
+    pose: isWinter ? 'bucket' : resolvedPose,
+    power: view?.power ?? power,
+    lean: view?.photoLean ?? lean,
+    castElapsed,
+    winter: isWinter,
+  });
   const T = view?.fight?.T || 0;
-  const bendPx = view?.state === 'fighting' ? 8 + clamp(T, 0, 1.2) * 34 : 0;
   let pull = null;
   if (view?.fightFishPos && view.state === 'fighting') {
     pull = { x: view.fightFishPos.x, y: view.fightFishPos.y };
   } else if (view?.state === 'landing' && view.landing?.point) {
     pull = view.landing.point;
+  } else if (['splashdown', 'sinking', 'waiting', 'biting'].includes(view?.state)) {
+    pull = { x: view.floatX + (view.floatOffset?.sidePx || 0), y: WY + (view.floatOffset?.downPx || 0) };
   }
-  return rodGeometry(butt, angleDeg, T, pull, bendPx).tip;
+  const blank = solveBlankCurve(anchor.buttLocal, anchor.rodU, T, anchor.stageToLocal, pull);
+  return anchor.localToStage(blank.tipRing);
 }
 
 /**
@@ -521,11 +613,102 @@ function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bend
 /**
  * Creates the per-frame stage rig drawing callbacks compatible with scene-composer (§3.18).
  */
-export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMotion }) {
+export function buildStageRigCallbacks({
+  view,
+  save,
+  palette,
+  animTime,
+  reduceMotion,
+  pose = null,
+  lean = 0,
+  power = 0,
+  castElapsed = 0,
+}) {
   const line = itemById(save.equipped.line);
   const floatItem = itemById(save.equipped.float);
   const lure = itemById(save.equipped.lure);
   const auroraOn = view.waterId === 'frostlight' && Boolean(save.aurora);
+  let cachedPredictedTip = null;
+  const getPredictedTip = () => {
+    if (!cachedPredictedTip) {
+      cachedPredictedTip = computeStageRodTip({
+        wrenResult: null,
+        view,
+        animTime,
+        pose,
+        lean,
+        power,
+        castElapsed,
+      });
+    }
+    return cachedPredictedTip;
+  };
+
+  function getFightRigMetrics(rodTip) {
+    if (view.state !== 'fighting' || !view.fight || !view.fightFishPos) return null;
+    const f = view.fight;
+    const fPos = view.fightFishPos;
+    const sp = fPos.species;
+    const tip = rodTip || getPredictedTip();
+
+    const pitchRad = f.mood === 'roll'
+      ? (fPos.facing > 0 ? -0.04 : 0.04)
+      : (fPos.facing > 0 ? 0.16 : -0.18);
+    const L = drawnFishLength(sp, f.weightLb);
+    const arch = archetypeById(sp.archetype);
+    const look = lookById(sp.id);
+    const H = L * (look?.aspect ?? arch.aspect);
+    const bb = fishBoundingBox(sp, L);
+    const minY = (view.waterId === 'frostlight' ? 296 : WY + 6) - bb.top;
+    const minX = 8 - bb.left;
+    const maxX = STAGE_WIDTH - 8 - bb.right;
+    const cx = clamp(fPos.x, minX, maxX);
+    const floorPx = depthToStageY(floorDepthAt(waterById(view.waterId), cx));
+    const maxY = Math.max(minY + 4, floorPx - 4 - bb.bottom);
+    const cy = clamp(fPos.y, minY, maxY);
+    const lx = fPos.facing * (0.49 * L);
+    const ly = (arch.snoutY || 0) * H;
+    const cosP = Math.cos(pitchRad);
+    const sinP = Math.sin(pitchRad);
+    const mouthX = cx + lx * cosP - ly * sinP;
+    const mouthY = cy + lx * sinP + ly * cosP;
+
+    let entry;
+    let holeExit = null;
+    if (f.ice) {
+      entry = { x: f.ice.holeX, y: 275 };
+      holeExit = { x: f.ice.holeX, y: 311 };
+    } else if (f.leap) {
+      const arcY = WY - Math.sin(clamp(f.leap.t / Math.max(0.05, f.leap.duration), 0, 1) * Math.PI) * 84;
+      entry = { x: cx, y: arcY };
+    } else {
+      const denom = mouthY - tip.y;
+      const straightX = denom > 4
+        ? tip.x + (mouthX - tip.x) * ((WY - tip.y) / denom)
+        : lerp(tip.x, mouthX, 0.5);
+      const droopX = clamp(lerp(tip.x, mouthX, 0.70), tip.x + 30, STAGE_WIDTH - 24);
+      const tautness = clamp(f.T / 0.42, 0, 1);
+      const entryX = clamp(lerp(droopX, straightX, tautness), Math.max(142, tip.x + 20), STAGE_WIDTH - 20);
+      entry = { x: entryX, y: WY };
+    }
+
+    return {
+      f,
+      fPos,
+      sp,
+      L,
+      H,
+      cx,
+      cy,
+      floorPx,
+      pitchRad,
+      mouthX,
+      mouthY,
+      entry,
+      holeExit,
+      surfaceX: entry.x,
+    };
+  }
 
   function drawActiveFishAndRig(ctx) {
     const st = view.state;
@@ -533,53 +716,50 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
     if (!underwaterStates.includes(st)) return;
 
     const lineHex = line?.colorHex || '#E8E3D5';
-    const baseDrawY = WY + 4;
 
     if (st === 'fighting' && view.fight && !view.fight.leap && view.fightFishPos) {
-      const f = view.fight;
-      const sp = view.fightFishPos.species;
-      const fPos = view.fightFishPos;
-      const surfaceX = f.ice ? f.ice.holeX : clamp(lerp(150, fPos.x, 0.35), 140, STAGE_WIDTH - 40);
-
+      const m = getFightRigMetrics(getPredictedTip());
+      const { f, fPos, sp, L, H, cx, cy, floorPx, pitchRad, mouthX, mouthY, entry, holeExit, surfaceX } = m;
       const spd = f.mood === 'run' ? 9 : f.mood === 'shake' ? 6 : 3.5;
       const shakeDeg = f.mood === 'shake' ? Math.sin(animTime * 28) * 14 : 0;
-      const pitchRad = f.mood === 'roll'
-        ? (fPos.facing > 0 ? -0.04 : 0.04)
-        : (fPos.facing > 0 ? 0.16 : -0.18);
-
-      // Compute final clamped center & mouth point first so line renders cleanly behind fish body when facing away
-      const L = drawnFishLength(sp, f.weightLb);
-      const arch = archetypeById(sp.archetype);
-      const look = lookById(sp.id);
-      const H = L * (look?.aspect ?? arch.aspect);
-      const bb = fishBoundingBox(sp, L);
-      const minY = (view.waterId === 'frostlight' ? 296 : WY + 6) - bb.top;
-      const minX = 8 - bb.left;
-      const maxX = STAGE_WIDTH - 8 - bb.right;
-      const cx = clamp(fPos.x, minX, maxX);
-      const floorPx = depthToStageY(floorDepthAt(waterById(view.waterId), cx));
-      const maxY = Math.max(minY + 4, floorPx - 4 - bb.bottom);
-      const cy = clamp(fPos.y, minY, maxY);
-      const lx = fPos.facing * (0.49 * L);
-      const ly = (arch.snoutY || 0) * H;
-      const cosP = Math.cos(pitchRad);
-      const sinP = Math.sin(pitchRad);
-      const mouthX = cx + lx * cosP - ly * sinP;
-      const mouthY = cy + lx * sinP + ly * cosP;
+      const underStart = holeExit || entry;
+      const away = (fPos.facing > 0 && underStart.x < mouthX - 6) || (fPos.facing < 0 && underStart.x > mouthX + 6);
 
       const drawUnderwaterLine = () => {
         const col = tensionColor(f.T, lineHex);
         ctx.save();
         ctx.strokeStyle = col;
         ctx.lineWidth = f.T > 0.85 ? 2.1 : 1.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(surfaceX, baseDrawY);
-        ctx.lineTo(mouthX, mouthY);
+        if (holeExit) {
+          ctx.moveTo(holeExit.x, 304);
+          ctx.lineTo(holeExit.x, holeExit.y);
+        } else {
+          ctx.moveTo(entry.x, entry.y);
+        }
+        if (away) {
+          // Route smoothly behind middle torso and emerge visibly beneath lower jaw to lip corner
+          const ctrlX = cx - fPos.facing * (L * 0.08);
+          const ctrlY = Math.min(floorPx - 5, cy + H * 0.68);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, mouthX + fPos.facing * 1.2, mouthY + 2.2);
+        } else if (f.T < 0.35) {
+          const slackSag = (1 - f.T / 0.35) * 11;
+          ctx.quadraticCurveTo(
+            lerp(underStart.x, mouthX, 0.5),
+            lerp(underStart.y, mouthY, 0.5) + slackSag,
+            mouthX,
+            mouthY,
+          );
+        } else {
+          ctx.lineTo(mouthX, mouthY);
+        }
         ctx.stroke();
         ctx.restore();
       };
 
-      const lineBehind = fPos.facing > 0 && surfaceX < mouthX;
+      const lineBehind = away;
       if (lineBehind) drawUnderwaterLine();
 
       // Subtle luminous cone highlight behind hooked fish near an ice hole so it reads as the hero
@@ -618,20 +798,31 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
 
       if (!lineBehind) drawUnderwaterLine();
 
-      // Tiny brass J-hook and lure bead right at the fish mouth on top
+      // Brass J-hook, eyelet & visible leader loop right at the lip corner (never buried inside opaque head)
       ctx.save();
-      const hookDir = surfaceX < drawnAt.mouthX ? -1 : 1;
+      const lipX = drawnAt.mouthX + fPos.facing * 0.8;
+      const lipY = drawnAt.mouthY + 1.8;
+      if (away) {
+        ctx.strokeStyle = tensionColor(f.T, lineHex);
+        ctx.lineWidth = f.T > 0.85 ? 2.0 : 1.45;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(lipX - fPos.facing * 4.5, lipY + 4.8);
+        ctx.quadraticCurveTo(lipX + fPos.facing * 1.2, lipY + 2.8, lipX, lipY);
+        ctx.stroke();
+      }
+      const hookDir = away ? fPos.facing : (surfaceX < lipX ? -1 : 1);
       ctx.strokeStyle = '#E8C56E';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.45;
       ctx.beginPath();
-      ctx.arc(drawnAt.mouthX + hookDir * 2.5, drawnAt.mouthY + 1.5, 2.5, 0, Math.PI * 1.4);
+      ctx.arc(lipX + hookDir * 2.0, lipY + 0.6, 2.5, 0, Math.PI * 1.45);
       ctx.stroke();
       if (lure?.id === 'corn') {
         ctx.fillStyle = '#F7CA44';
         ctx.strokeStyle = '#9C6D14';
         ctx.lineWidth = 0.8;
         ctx.beginPath();
-        ctx.arc(drawnAt.mouthX + hookDir * 5.5, drawnAt.mouthY - 2, 2.6, 0, Math.PI * 2);
+        ctx.arc(lipX + hookDir * 4.8, lipY - 2.0, 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -799,17 +990,14 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
     }
 
     if (st === 'fighting' && view.fight) {
+      const m = getFightRigMetrics(tip);
       const f = view.fight;
-      const fPos = view.fightFishPos;
-      const surfaceTarget = f.ice
-        ? { x: f.ice.holeX, y: WY }
-        : f.leap
-          ? { x: fPos?.x || 480, y: WY - Math.sin(clamp(f.leap.t / f.leap.duration, 0, 1) * Math.PI) * 84 }
-          : { x: clamp(lerp(150, fPos?.x || 480, 0.35), 140, STAGE_WIDTH - 40), y: WY + 2 };
+      const surfaceTarget = m ? m.entry : (f.ice ? { x: f.ice.holeX, y: WY + 1 } : { x: 480, y: WY });
 
       const col = tensionColor(f.T, lineHex);
-      const jitter = f.T > 0.85 && !reduceMotion ? Math.sin(animTime * 48) * 2.2 : 0;
-      const sag = clamp((1 - f.T) * 22, 2, 24);
+      const jitter = f.T > 0.85 && !reduceMotion ? Math.sin(animTime * 48) * 2.0 : 0;
+      // Straight taut air line at high tension (>= 0.42); smooth catenary sag only when slack
+      const sag = clamp((1 - f.T / 0.55) * 18, 0.2, 22);
       const ctrl = lineCurve(tip, surfaceTarget, sag);
 
       ctx.save();
@@ -822,11 +1010,32 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
         ctx.stroke();
       }
       ctx.strokeStyle = col;
-      ctx.lineWidth = f.T > 0.85 ? 2.2 : 1.6;
+      ctx.lineWidth = f.T > 0.85 ? 2.15 : 1.55;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(tip.x, tip.y);
-      ctx.quadraticCurveTo(ctrl.x + jitter, ctrl.y + jitter, surfaceTarget.x, surfaceTarget.y);
+      if (sag < 0.8 && Math.abs(jitter) < 0.05) {
+        ctx.lineTo(surfaceTarget.x, surfaceTarget.y);
+      } else {
+        ctx.quadraticCurveTo(ctrl.x + jitter, ctrl.y + jitter, surfaceTarget.x, surfaceTarget.y);
+      }
       ctx.stroke();
+
+      // At Frostlight, continue line cleanly down the open water channel inside the ice hole so frostIce never gaps it
+      if (f.ice && m?.holeExit) {
+        ctx.strokeStyle = 'rgba(225, 244, 255, 0.55)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.ellipse(surfaceTarget.x, surfaceTarget.y, 4.5, 1.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgba(col, 0.78);
+        ctx.lineWidth = f.T > 0.85 ? 2.0 : 1.45;
+        ctx.beginPath();
+        ctx.moveTo(surfaceTarget.x, surfaceTarget.y);
+        ctx.lineTo(m.holeExit.x, m.holeExit.y);
+        ctx.stroke();
+      }
       ctx.restore();
     } else if (st === 'landing' && view.landing?.point) {
       ctx.save();
@@ -892,7 +1101,8 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
     if (view.state === 'fighting' && view.fight && view.fightFishPos) {
       const f = view.fight;
       if (!f.ice && !f.leap) {
-        const sx = clamp(lerp(150, view.fightFishPos.x, 0.35), 140, STAGE_WIDTH - 40);
+        const m = getFightRigMetrics(getPredictedTip());
+        const sx = m ? m.entry.x : clamp(lerp(150, view.fightFishPos.x, 0.35), 140, STAGE_WIDTH - 40);
         ctx.save();
         // Concentric surface ripples around line entry point
         for (let r = 0; r < 2; r++) {

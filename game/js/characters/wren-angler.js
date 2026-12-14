@@ -9,21 +9,118 @@ function ink(hex, alpha = 0.80) {
   return rgba(mixHex(hex, '#1A110C', 0.66), alpha);
 }
 
-function clampHand(shoulder, target, maxReach, butt) {
-  const dx = target.x - shoulder.x;
-  const dy = target.y - shoulder.y;
-  const d = Math.hypot(dx, dy);
-  if (d <= maxReach) return target;
-  const bx = butt.x - target.x;
-  const by = butt.y - target.y;
-  const bLen = Math.hypot(bx, by) || 1;
-  const ux = bx / bLen;
-  const uy = by / bLen;
-  for (let s = 1; s <= Math.ceil(bLen); s++) {
-    const c = { x: target.x + ux * s, y: target.y + uy * s };
-    if (Math.hypot(c.x - shoulder.x, c.y - shoulder.y) <= maxReach) return c;
+const BACK_ARM_SEG = 14.5;
+const FRONT_ARM_SEG = 13.8;
+const BACK_ARM_MAX = BACK_ARM_SEG * 1.90;
+const FRONT_ARM_MAX = FRONT_ARM_SEG * 1.90;
+const FRONT_GRIP_U = 5.0;
+const BACK_GRIP_U = 22.5;
+
+function fitButtToReach(buttStart, rodU, shoulderBack, shoulderFront) {
+  let bx = buttStart.x;
+  let by = buttStart.y;
+  const sMidX = (shoulderBack.x + shoulderFront.x) * 0.5;
+  const sMidY = (shoulderBack.y + shoulderFront.y) * 0.5;
+  for (let step = 0; step < 16; step++) {
+    const fHandX = bx + FRONT_GRIP_U * rodU.x;
+    const fHandY = by + FRONT_GRIP_U * rodU.y;
+    const bHandX = bx + BACK_GRIP_U * rodU.x;
+    const bHandY = by + BACK_GRIP_U * rodU.y;
+    const df = Math.hypot(fHandX - shoulderFront.x, fHandY - shoulderFront.y);
+    const db = Math.hypot(bHandX - shoulderBack.x, bHandY - shoulderBack.y);
+    if (df <= FRONT_ARM_MAX && db <= BACK_ARM_MAX) break;
+    const toX = sMidX - bx;
+    const toY = sMidY - by;
+    const len = Math.hypot(toX, toY) || 1;
+    bx += (toX / len) * 1.1;
+    by += (toY / len) * 1.1;
   }
-  return { x: shoulder.x + (dx / d) * maxReach, y: shoulder.y + (dy / d) * maxReach };
+  return { x: bx, y: by };
+}
+
+/**
+ * Pure geometric anchor solver shared between drawWren and rig prediction.
+ */
+export function computeWrenRodAnchor({
+  x = 120,
+  y = 268,
+  animTime = 0,
+  pose = 'ready',
+  power = 0,
+  lean = 0,
+  castElapsed = 0,
+  winter = false,
+}) {
+  const resolved = resolveWrenPose({ pose, power, lean, animTime, castElapsed, winter });
+  const bodyRad = (resolved.bodyAngleDeg * Math.PI) / 180;
+  const rodRad = resolved.rodAngleDeg !== null ? (resolved.rodAngleDeg * Math.PI) / 180 - bodyRad : null;
+  const kb = resolved.kneeBend;
+  const sy = pose === 'bucket' ? 6 : pose === 'sitting' ? 4 : 0;
+  const pivY = -28 + kb * 0.5 + sy;
+  const torsoShiftY = sy + kb * 0.45;
+  const topY = -66 * resolved.breathScale;
+  const shoulderBack = { x: -5.5, y: topY + 5 };
+  const shoulderFront = { x: 6.5, y: topY + 6 };
+
+  const rodU = rodRad !== null
+    ? { x: Math.cos(rodRad), y: Math.sin(rodRad) }
+    : { x: Math.cos(-0.88), y: Math.sin(-0.88) };
+
+  const pwr = pose === 'charging' ? clamp(power, 0, 1) : 0;
+  let buttLocal = pose === 'sitting'
+    ? { x: 4.0, y: -26.0 }
+    : { x: 2.0 + pwr * 3.0, y: -42.0 - pwr * 5.5 };
+
+  if (rodRad !== null && pose !== 'sitting') {
+    buttLocal = fitButtToReach(buttLocal, rodU, shoulderBack, shoulderFront);
+  }
+
+  const backHand = rodRad !== null
+    ? { x: buttLocal.x + BACK_GRIP_U * rodU.x, y: buttLocal.y + BACK_GRIP_U * rodU.y }
+    : pose === 'landed'
+      ? { x: -13.5, y: -79 }
+      : { x: -16, y: -79 };
+  const frontHand = rodRad !== null
+    ? { x: buttLocal.x + FRONT_GRIP_U * rodU.x, y: buttLocal.y + FRONT_GRIP_U * rodU.y }
+    : pose === 'landed'
+      ? { x: 18.5, y: -78 }
+      : { x: 17, y: -78 };
+
+  const cosB = Math.cos(bodyRad);
+  const sinB = Math.sin(bodyRad);
+  const localToStage = (pt) => {
+    const px = pt.x;
+    const py = pt.y + torsoShiftY - pivY;
+    const rx = px * cosB - py * sinB;
+    const ry = px * sinB + py * cosB + pivY;
+    return { x: x + rx * WREN_SCALE, y: y + ry * WREN_SCALE };
+  };
+  const stageToLocal = (pt) => {
+    const rx = (pt.x - x) / WREN_SCALE;
+    const ry = (pt.y - y) / WREN_SCALE - pivY;
+    return {
+      x: rx * cosB + ry * sinB,
+      y: -rx * sinB + ry * cosB + pivY - torsoShiftY,
+    };
+  };
+
+  return {
+    resolved,
+    bodyRad,
+    rodRad,
+    rodU,
+    kb,
+    pivY,
+    torsoShiftY,
+    topY,
+    shoulderBack,
+    shoulderFront,
+    buttLocal,
+    backHand,
+    frontHand,
+    localToStage,
+    stageToLocal,
+  };
 }
 
 /**
@@ -82,49 +179,83 @@ function drawSleeveArm(ctx, shoulder, elbow, hand, coatHex, coatShade, cuffHex) 
   ctx.restore();
 }
 
-function drawGripHand(ctx, hand, rodU, skinHex, winter, isUpperGrip = false) {
+function drawGripHand(ctx, hand, rodU, skinHex, winter, layer = 'both', isUpperGrip = false) {
   const ang = rodU ? Math.atan2(rodU.y, rodU.x) : -0.6;
+  const shadeSkin = shadeHex(skinHex, 0.24);
+  const litSkin = lightenHex(skinHex, 0.10);
+  const handInk = ink(skinHex);
   ctx.save();
   ctx.translate(hand.x, hand.y);
   ctx.rotate(ang);
 
   if (winter) {
-    ctx.fillStyle = skinHex;
-    ctx.strokeStyle = ink(skinHex);
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 3.9, 3.1, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(1.4, -2.3, 1.9, 1.3, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    if (layer === 'back' || layer === 'both') {
+      ctx.fillStyle = shadeSkin;
+      ctx.strokeStyle = handInk;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.ellipse(-0.3, 1.0, 4.1, 2.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (layer === 'front' || layer === 'both') {
+      // Mitten body wrapping across the front of the cork handle + opposing woollen thumb
+      ctx.fillStyle = skinHex;
+      ctx.strokeStyle = handInk;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.roundRect(-3.6, -2.3, 7.2, 4.6, 2.1);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = litSkin;
+      ctx.beginPath();
+      ctx.roundRect(-2.4, -1.7, 4.8, 1.7, 0.8);
+      ctx.fill();
+
+      ctx.fillStyle = skinHex;
+      ctx.beginPath();
+      ctx.ellipse(1.9, -2.0, 2.0, 1.3, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
     return;
   }
 
-  const shadeSkin = shadeHex(skinHex, 0.22);
-  ctx.fillStyle = skinHex;
-  ctx.strokeStyle = ink(skinHex);
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  ctx.ellipse(0, 0.4, 3.2, 2.6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = lightenHex(skinHex, 0.08);
-  for (let i = -1; i <= 1; i++) {
+  if (layer === 'back' || layer === 'both') {
+    // Back palm cupping behind the cork barrel
+    ctx.fillStyle = shadeSkin;
+    ctx.strokeStyle = handInk;
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.roundRect(i * 1.8 - 0.75, isUpperGrip ? -2.2 : -2.0, 1.65, 2.9, 0.75);
+    ctx.ellipse(-0.2, 0.9, 3.6, 2.6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
-  ctx.fillStyle = shadeSkin;
-  ctx.beginPath();
-  ctx.ellipse(2.1, 1.7, 1.6, 1.0, 0.35, 0, Math.PI * 2);
-  ctx.fill();
+  if (layer === 'front' || layer === 'both') {
+    // 4 sculpted fingers wrapping diagonally around front face of the cork barrel
+    ctx.strokeStyle = handInk;
+    ctx.lineWidth = 0.9;
+    const fingerOffsets = [-2.1, -0.7, 0.7, 2.1];
+    for (let i = 0; i < fingerOffsets.length; i++) {
+      const fx = fingerOffsets[i];
+      ctx.fillStyle = i % 2 === 0 ? skinHex : litSkin;
+      ctx.beginPath();
+      ctx.roundRect(fx - 0.72, -2.3, 1.44, 4.1, 0.68);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Opposing thumb bracing diagonally along top-front edge of cork
+    ctx.fillStyle = litSkin;
+    ctx.beginPath();
+    ctx.ellipse(isUpperGrip ? 1.8 : 1.9, -2.0, 2.05, 1.15, 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   ctx.restore();
 }
 
@@ -291,9 +422,24 @@ export function drawWren(ctx, {
   const rimHex = palette?.rim ?? '#FFE1C2';
   const lightLeft = (palette?.celestial?.lightX ?? 480) < x;
 
-  const resolved = resolveWrenPose({ pose, power, lean, animTime, castElapsed, winter });
-  const bodyRad = (resolved.bodyAngleDeg * Math.PI) / 180;
-  const rodRad = resolved.rodAngleDeg !== null ? (resolved.rodAngleDeg * Math.PI) / 180 : null;
+  const anchor = computeWrenRodAnchor({ x, y, animTime, pose, power, lean, castElapsed, winter });
+  const {
+    resolved,
+    bodyRad,
+    rodRad,
+    rodU,
+    kb,
+    pivY,
+    torsoShiftY,
+    topY,
+    shoulderBack,
+    shoulderFront,
+    buttLocal,
+    backHand,
+    frontHand,
+    localToStage,
+    stageToLocal,
+  } = anchor;
 
   const coatColor = mulLight(winter ? '#D94B43' : '#F2B33D', cScale);
   const coatLit = lightenHex(coatColor, 0.16);
@@ -335,7 +481,6 @@ export function drawWren(ctx, {
   }
 
   // 2. Natural continuous legs & boots grounded firmly on dock / ice
-  const kb = resolved.kneeBend;
   if (pose === 'sitting') {
     drawLegAndBoot(
       ctx,
@@ -407,53 +552,20 @@ export function drawWren(ctx, {
 
   // Torso & head pivot cleanly around waist / seat (in bucket pose hem meets seat at y ~ -21!)
   ctx.save();
-  const sy = pose === 'bucket' ? 6 : pose === 'sitting' ? 4 : 0;
-  const pivY = -28 + kb * 0.5 + sy;
   ctx.translate(0, pivY);
   ctx.rotate(bodyRad);
   ctx.translate(0, -pivY);
 
-  const torsoShiftY = sy + kb * 0.45;
   ctx.translate(0, torsoShiftY);
 
-  const breath = resolved.breathScale;
-  const topY = -66 * breath;
   const hemY = -25;
-  const shoulderBack = { x: -5.5, y: topY + 5 };
-  const shoulderFront = { x: 6.5, y: topY + 6 };
-  const buttLocal = pose === 'sitting' ? { x: 4, y: -26 } : { x: 3.0, y: -42 };
-
-  let backHand = { x: -16, y: -79 };
-  let frontHand = { x: 17, y: -78 };
-  let rodU = { x: Math.cos(-0.88), y: Math.sin(-0.88) };
-
-  if (rodRad !== null) {
-    rodU = { x: Math.cos(rodRad), y: Math.sin(rodRad) };
-    // Natural two-hand grip: back hand reaches upper foregrip (+26), front hand holds grip above reel (+13.5)
-    backHand = clampHand(
-      shoulderBack,
-      { x: buttLocal.x + 26 * rodU.x, y: buttLocal.y + 26 * rodU.y },
-      28.5,
-      buttLocal,
-    );
-    frontHand = clampHand(
-      shoulderFront,
-      { x: buttLocal.x + 13.5 * rodU.x, y: buttLocal.y + 13.5 * rodU.y },
-      25,
-      buttLocal,
-    );
-  } else if (pose === 'landed') {
-    backHand = { x: -14, y: -79 };
-    frontHand = { x: 19, y: -78 };
-  }
-
-  const backElbow = twoBoneElbow(shoulderBack, backHand, 12.5, 12.5, true);
-  const frontElbow = twoBoneElbow(shoulderFront, frontHand, 12.0, 12.0, true);
+  const backElbow = twoBoneElbow(shoulderBack, backHand, BACK_ARM_SEG, BACK_ARM_SEG, true);
+  const frontElbow = twoBoneElbow(shoulderFront, frontHand, FRONT_ARM_SEG, FRONT_ARM_SEG, true);
 
   // 3. Back arm sleeve drawn BEFORE coat torso
   drawSleeveArm(ctx, shoulderBack, backElbow, backHand, shadeHex(coatColor, 0.1), coatShade, hemColor);
   if (pose === 'landed') {
-    drawGripHand(ctx, backHand, { x: 0.4, y: -0.9 }, handColor, winter, true);
+    drawGripHand(ctx, backHand, { x: 0.4, y: -0.9 }, handColor, winter, 'both', true);
   }
 
   // 4. Sculpted coat body, hood, back hair, folds, collar & buttons
@@ -857,11 +969,18 @@ export function drawWren(ctx, {
   ctx.fill();
   ctx.stroke();
 
-  // 9. Rod & reel drawn BEFORE front arm + curled fingers so hands wrap naturally around the grip
+  // 9. Layered two-hand contact: palms behind cork -> rod & reel -> curled fingers & thumbs over cork
+  const handPoseU = pose === 'landed' ? { x: 0.4, y: -0.9 } : rodU;
+  if (rodRad !== null) {
+    drawGripHand(ctx, backHand, rodU, handColor, winter, 'back', true);
+  }
+  drawSleeveArm(ctx, shoulderFront, frontElbow, frontHand, coatColor, coatShade, hemColor);
+  drawGripHand(ctx, frontHand, handPoseU, handColor, winter, rodRad !== null ? 'back' : 'both', false);
+
   let tipLocal = null;
   if (rodRad !== null) {
     if (typeof drawRodFn === 'function') {
-      tipLocal = drawRodFn(ctx, { butt: buttLocal, angleRad: rodRad, u: rodU });
+      tipLocal = drawRodFn(ctx, { butt: buttLocal, angleRad: rodRad, u: rodU, stageToLocal });
     } else {
       tipLocal = { x: buttLocal.x + 150 * rodU.x, y: buttLocal.y + 150 * rodU.y };
       ctx.strokeStyle = mulLight('#B98B5A', cScale);
@@ -872,25 +991,9 @@ export function drawWren(ctx, {
       ctx.lineTo(tipLocal.x, tipLocal.y);
       ctx.stroke();
     }
-    drawGripHand(ctx, backHand, rodU, handColor, winter, true);
+    drawGripHand(ctx, backHand, rodU, handColor, winter, 'front', true);
+    drawGripHand(ctx, frontHand, rodU, handColor, winter, 'front', false);
   }
-
-  // 10. Front arm sleeve & hand wrapping around lower cork grip
-  drawSleeveArm(ctx, shoulderFront, frontElbow, frontHand, coatColor, coatShade, hemColor);
-  drawGripHand(ctx, frontHand, pose === 'landed' ? { x: 0.4, y: -0.9 } : rodU, handColor, winter, false);
-
-  const cosB = Math.cos(bodyRad);
-  const sinB = Math.sin(bodyRad);
-  const localToStage = (pt) => {
-    const px = pt.x;
-    const py = pt.y + torsoShiftY - pivY;
-    const rx = px * cosB - py * sinB;
-    const ry = px * sinB + py * cosB + pivY;
-    return {
-      x: x + rx * WREN_SCALE,
-      y: y + ry * WREN_SCALE,
-    };
-  };
 
   const buttStage = localToStage(buttLocal);
   const tipStage = tipLocal ? localToStage(tipLocal) : null;
