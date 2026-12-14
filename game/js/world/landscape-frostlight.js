@@ -611,82 +611,26 @@ function drawMidPines(ctx, palette, weatherId) {
   }
   ctx.fill();
 
-  // 1. Tapered bark trunks extending smoothly up through the crown + dark basal snow pocket
+  // 1. Tapered bark trunks cleanly tucked behind the lower conifer tiers
   const barkDark = shadeHex(pineDark, 0.45);
-  const barkLit = mixHex(barkDark, '#7C624A', 0.38);
   for (const p of PINES) {
-    const topX = p.x + p.lean;
-    const topY = p.baseY - p.h * 0.86;
+    const topX = p.x + p.lean * 0.56;
+    const topY = p.baseY - p.h * 0.56;
     const bw = Math.max(2.6, p.w * 0.085);
     ctx.fillStyle = barkDark;
     ctx.beginPath();
     ctx.moveTo(p.x - bw, p.baseY + 5);
-    ctx.quadraticCurveTo(p.x + p.lean * 0.3 - bw * 0.6, p.baseY - p.h * 0.4, topX - 0.6, topY);
+    ctx.quadraticCurveTo(p.x + p.lean * 0.25 - bw * 0.6, p.baseY - p.h * 0.28, topX - 0.6, topY);
     ctx.lineTo(topX + 0.6, topY);
-    ctx.quadraticCurveTo(p.x + p.lean * 0.3 + bw * 0.6, p.baseY - p.h * 0.4, p.x + bw, p.baseY + 5);
+    ctx.quadraticCurveTo(p.x + p.lean * 0.25 + bw * 0.6, p.baseY - p.h * 0.28, p.x + bw, p.baseY + 5);
     ctx.closePath();
     ctx.fill();
-
-    // Subtle sunlit trunk edge
-    const litSign = lightX >= p.x ? 1 : -1;
-    ctx.strokeStyle = rgba(barkLit, 0.55);
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    ctx.moveTo(p.x + litSign * bw * 0.55, p.baseY + 4);
-    ctx.lineTo(topX + litSign * 0.4, p.baseY - p.h * 0.36);
-    ctx.stroke();
   }
 
-  // Bare winter birch trees with tapered pale bark, dark lenticel notches & forked twigs
-  const birchBark = landLayerColor(palette.isNight ? '#8299B8' : '#E2ECF5', palette.haze, palette.light, 0.74);
-  const birchTwig = landLayerColor(palette.isNight ? '#607898' : '#7B8FA8', palette.haze, palette.light, 0.74);
-  for (const [bx, by, bh, bLean] of [[194, 240, 48, 5], [666, 238, 54, -6]]) {
-    ctx.fillStyle = birchBark;
-    ctx.beginPath();
-    ctx.moveTo(bx - 2.4, by + 2);
-    ctx.quadraticCurveTo(bx + bLean * 0.5 - 1.4, by - bh * 0.5, bx + bLean - 0.5, by - bh);
-    ctx.lineTo(bx + bLean + 0.6, by - bh);
-    ctx.quadraticCurveTo(bx + bLean * 0.5 + 1.4, by - bh * 0.5, bx + 2.4, by + 2);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = birchTwig;
-    ctx.lineWidth = 1.3;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (const [f, dx, dy] of [[0.42, -9, -12], [0.58, 10, -14], [0.74, -8, -11], [0.85, 7, -9]]) {
-      const sx = bx + bLean * f;
-      const sy = by - bh * f;
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + dx * 0.5, sy + dy * 0.4, sx + dx, sy + dy);
-      ctx.moveTo(sx + dx * 0.55, sy + dy * 0.5);
-      ctx.lineTo(sx + dx * 0.85, sy + dy * 1.15);
-    }
-    ctx.stroke();
-  }
-
-  // 2. Branch-by-branch tiered conifer bough fans (scalloped needle clusters, NO uniform triangle cones)
+  // 2. Branch-by-branch tiered conifer bough fans (scalloped needle clusters cleanly layered without protruding bare sticks)
   for (const p of PINES) {
     const tiers = p.tiers || 4;
     const litSign = lightX >= p.x ? 1 : -1;
-
-    // 2a. Internal dark woody boughs splitting outward from trunk
-    ctx.strokeStyle = barkDark;
-    ctx.lineWidth = 1.6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let t = 0; t < tiers - 1; t++) {
-      const f = t / Math.max(1, tiers - 1);
-      const b = p.boughs[t];
-      const cx = p.x + p.lean * f;
-      const cy = p.baseY - t * (p.h * (p.kind === 'spruce' ? 0.17 : 0.21)) - 2;
-      const halfW = p.w * (0.56 - f * 0.34);
-      ctx.moveTo(cx, cy - 4);
-      ctx.quadraticCurveTo(cx - halfW * 0.4, cy - 1, cx - halfW * b.lMult * 0.72, cy + 3 + b.droop * 0.5);
-      ctx.moveTo(cx, cy - 4);
-      ctx.quadraticCurveTo(cx + halfW * 0.4, cy - 1, cx + halfW * b.rMult * 0.72, cy + 3 + b.droop * 0.5);
-    }
-    ctx.stroke();
 
     for (let t = 0; t < tiers; t++) {
       const f = t / Math.max(1, tiers - 1);

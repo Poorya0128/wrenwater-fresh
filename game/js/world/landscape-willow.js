@@ -55,11 +55,10 @@ const WILLOW_TREES = [
       { ox: 12, oy: -6, rx: 10, ry: 8, tone: 1 },
     ],
     boughs: [
-      { cx: -12, cy: -13, tx: -28, ty: -7, w: 3.0, twig: [-34, -2] },
-      { cx: 7, cy: -15, tx: 22, ty: -5, w: 2.8, twig: [26, 1] },
-      { cx: -5, cy: -21, tx: -12, ty: -27, w: 2.2, twig: [-18, -23] },
+      { cx: -10, cy: -12, tx: -20, ty: -6, w: 3.0 },
+      { cx: 6, cy: -13, tx: 16, ty: -5, w: 2.8 },
+      { cx: -4, cy: -18, tx: -10, ty: -22, w: 2.2 },
     ],
-    curtains: buildWillowCurtains(696, 86, 0.78, 0, -11, 14),
   },
   {
     id: 'elder',
@@ -80,12 +79,11 @@ const WILLOW_TREES = [
       { ox: 2, oy: -24, rx: 12, ry: 8.5, tone: 3 },
     ],
     boughs: [
-      { cx: -21, cy: -8, tx: -39, ty: -13, w: 4.2, twig: [-46, -6] },
-      { cx: 18, cy: -10, tx: 36, ty: -7, w: 4.0, twig: [43, -1] },
-      { cx: -8, cy: -18, tx: -17, ty: -29, w: 3.0, twig: [-24, -24] },
-      { cx: 10, cy: -16, tx: 21, ty: -27, w: 3.0, twig: [28, -21] },
+      { cx: -16, cy: -8, tx: -28, ty: -10, w: 4.0 },
+      { cx: 14, cy: -9, tx: 26, ty: -6, w: 3.8 },
+      { cx: -7, cy: -16, tx: -14, ty: -24, w: 2.8 },
+      { cx: 8, cy: -15, tx: 17, ty: -22, w: 2.8 },
     ],
-    curtains: buildWillowCurtains(822, 128, 1.08, 1, 6, 20),
   },
   {
     id: 'tall-bank',
@@ -103,55 +101,12 @@ const WILLOW_TREES = [
       { ox: -14, oy: -22, rx: 11, ry: 8, tone: 3 },
     ],
     boughs: [
-      { cx: -16, cy: -8, tx: -31, ty: -11, w: 3.6, twig: [-38, -5] },
-      { cx: 12, cy: -8, tx: 26, ty: -4, w: 3.4, twig: [32, 2] },
-      { cx: -2, cy: -18, tx: -9, ty: -25, w: 2.6, twig: [-16, -21] },
+      { cx: -13, cy: -8, tx: -23, ty: -9, w: 3.4 },
+      { cx: 10, cy: -8, tx: 19, ty: -4, w: 3.2 },
+      { cx: -2, cy: -15, tx: -7, ty: -21, w: 2.5 },
     ],
-    curtains: buildWillowCurtains(932, 114, 0.94, 2, -7, 17),
   },
 ];
-
-function buildWillowCurtains(tx, h, wScale, idx, leanX = 0, count = 18) {
-  const rng = createRandom(hashSeed('willow-v6', 'curtains', idx));
-  const curtains = [];
-  for (let i = 0; i < count; i++) {
-    const norm = (i / Math.max(1, count - 1)) * 2 - 1;
-    const archSpan = 46 * wScale;
-    const startX = tx + leanX * 0.45 + norm * archSpan + rng.range(-4, 4);
-    const crownCurve = Math.pow(norm, 2) * (16 * wScale);
-    const startY = 232 - h + 15 + crownCurve + rng.range(-5, 6);
-    const hangLen = h * rng.range(0.32, 0.62) * (1 - Math.abs(norm) * 0.16);
-    const endY = Math.min(228, startY + hangLen);
-    const endX = startX + norm * (7 * wScale) + rng.range(-4, 4);
-    const topW = rng.range(7.8, 12.6) * wScale;
-    const midW = topW * rng.range(0.72, 0.96);
-    const layer = i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : 2;
-    const lobes = [];
-    const lobeN = rng.int(4, 6);
-    for (let k = 0; k < lobeN; k++) {
-      const f = (k + 0.5) / lobeN;
-      lobes.push({
-        f,
-        side: (k % 2 === 0 ? -1 : 1) * rng.range(0.18, 0.42),
-        rx: (topW * (0.48 - f * 0.22)) * rng.range(0.85, 1.15),
-        ry: rng.range(4.6, 8.2) * wScale * (1.0 - f * 0.28),
-      });
-    }
-    curtains.push({
-      i,
-      startX,
-      startY,
-      endX,
-      endY,
-      topW,
-      midW,
-      layer,
-      lightSide: norm < 0.12,
-      lobes,
-    });
-  }
-  return curtains;
-}
 
 const REEDS = (() => {
   const rng = createRandom(hashSeed('willow-v3', 'reeds'));
@@ -742,39 +697,6 @@ export function paintWillowMidLand(ctx, palette, weatherId) {
     ctx.stroke();
   }
 
-  // 3. Slim leaning waterside sapling curving delicately over the left cove bank (x ~ 266)
-  {
-    const tx = 266;
-    const by = 222;
-    const shDir = castAway(tx);
-    ctx.fillStyle = rgba('#182916', 0.24);
-    ctx.beginPath();
-    ctx.ellipse(tx + shDir * 6, by + 2, 10, 2.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = mulLight('#5B412D', palette.light);
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(tx, by + 1);
-    ctx.quadraticCurveTo(tx + 6, by - 16, tx + 12, by - 31);
-    ctx.moveTo(tx + 5, by - 16);
-    ctx.lineTo(tx - 5, by - 25);
-    ctx.moveTo(tx + 9, by - 23);
-    ctx.lineTo(tx + 17, by - 28);
-    ctx.stroke();
-    for (const [ox, oy, rx, ry, col] of [
-      [-6, -26, 6.5, 5, leafDeep],
-      [10, -29, 8.5, 5.8, leafMid],
-      [16, -33, 6.5, 4.8, leafOlive],
-      [13, -36, 5.0, 3.8, leafLit],
-    ]) {
-      ctx.fillStyle = rgba(col, 0.94);
-      ctx.beginPath();
-      ctx.ellipse(tx + ox, by + oy, rx, ry, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
   // Varied irregular creekside shrubs with directional shade + contact shadow
   const bushSpecs = [
     [54, 206, 16, -0.3],
@@ -910,41 +832,6 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     ctx.ellipse(tree.x, bankBaseY + 2.2, 15 * sc, 3.2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Clustered drooping willow leaf boughs (overlapping multi-lobe leaf curtains, ZERO wire strokes)
-    const drawCurtain = (c, colHex, alpha = 0.92) => {
-      const dxSway = 3.0 * sway * Math.sin(0.7 * animTime + c.i * 0.42);
-      const sx = c.startX + crownSway * 0.5;
-      const sy = c.startY;
-      const mx = (sx + c.endX) * 0.5 + dxSway * 0.55;
-      const my = (sy + c.endY) * 0.5;
-      const tx = c.endX + dxSway * 1.12;
-      const ty = c.endY;
-
-      ctx.fillStyle = rgba(colHex, alpha);
-      ctx.beginPath();
-      ctx.moveTo(sx - c.topW * 0.56, sy);
-      ctx.quadraticCurveTo(mx - c.midW * 0.58, my, tx - 1.6, ty - 2);
-      ctx.quadraticCurveTo(tx, ty + 2.4, tx + 1.6, ty - 2);
-      ctx.quadraticCurveTo(mx + c.midW * 0.58, my, sx + c.topW * 0.56, sy);
-      ctx.closePath();
-      ctx.fill();
-
-      // Overlapping scalloped willow leaf tufts down the hanging spray
-      for (const lb of c.lobes) {
-        const t = lb.f;
-        const omt = 1 - t;
-        const lx = omt * omt * sx + 2 * omt * t * mx + t * t * tx + lb.side * c.topW * 0.55;
-        const ly = omt * omt * sy + 2 * omt * t * my + t * t * ty;
-        ctx.beginPath();
-        ctx.ellipse(lx, ly, Math.max(2.1, lb.rx), Math.max(3.2, lb.ry), lb.side * 0.25, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-
-    for (const c of tree.curtains) {
-      if (c.layer === 0) drawCurtain(c, tones[0], 0.86);
-    }
-
     // Tapered gnarled bark trunk & gripping surface roots
     const trunkG = ctx.createLinearGradient(tree.x - 10 * sc, 0, tree.x + 11 * sc, 0);
     trunkG.addColorStop(0, litSign < 0 ? trunkMid : trunkDark);
@@ -975,7 +862,7 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     ctx.quadraticCurveTo(tree.x + litSign * 2.5 * sc + leanX * 0.2, bankBaseY - tree.h * 0.28, forkX + litSign * 2.5 * sc, topY + 16);
     ctx.stroke();
 
-    // Tapered primary & secondary boughs visible through airy crown gaps
+    // Primary boughs splitting cleanly into the canopy
     ctx.strokeStyle = trunkDark;
     ctx.lineCap = 'round';
     for (const b of tree.boughs) {
@@ -984,14 +871,6 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
       ctx.moveTo(forkX, topY + 14);
       ctx.quadraticCurveTo(forkX + b.cx * sc, topY + b.cy * sc, forkX + b.tx * sc, topY + b.ty * sc);
       ctx.stroke();
-
-      if (b.twig) {
-        ctx.lineWidth = Math.max(1.2, b.w * 0.48 * sc);
-        ctx.beginPath();
-        ctx.moveTo(forkX + b.tx * sc, topY + b.ty * sc);
-        ctx.lineTo(forkX + b.twig[0] * sc, topY + b.twig[1] * sc);
-        ctx.stroke();
-      }
     }
 
     // Core underside shadow mass
@@ -999,14 +878,6 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     ctx.beginPath();
     ctx.ellipse(forkX - litSign * 7 * sc + crownSway, domeY + 7 * sc, 29 * sc, 14 * sc, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    // Mid-layer hanging leaf curtains
-    for (const c of tree.curtains) {
-      if (c.layer === 1) {
-        const onLightSide = lightX < tree.x ? c.lightSide : !c.lightSide;
-        drawCurtain(c, onLightSide ? tones[2] : tones[1], 0.90);
-      }
-    }
 
     // Irregular scalloped crown foliage clusters (4 directional tones)
     for (const cl of tree.crownClusters) {
@@ -1017,14 +888,6 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
       ctx.beginPath();
       ctx.ellipse(forkX + cl.ox * sc + crownSway, domeY + cl.oy * sc, cl.rx * sc, cl.ry * sc, cl.ox * 0.012, 0, Math.PI * 2);
       ctx.fill();
-    }
-
-    // Front sunlit hanging willow leaf curtains cascading from the upper canopy (ZERO straight wire lines!)
-    for (const c of tree.curtains) {
-      if (c.layer === 2) {
-        const onLightSide = lightX < tree.x ? c.lightSide : !c.lightSide;
-        drawCurtain(c, onLightSide ? tones[3] : tones[2], 0.88);
-      }
     }
 
     // Subtle sunlit rim arcs hugging irregular top foliage clusters on sunward side

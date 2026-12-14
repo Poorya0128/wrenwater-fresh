@@ -1076,24 +1076,60 @@ export function buildStageRigCallbacks({
 
     if (view.state === 'showcase' && view.caught) {
       const sp = speciesById(view.caught.speciesId);
-      const L = Math.min(view.waterId === 'frostlight' ? 110 : 84, drawnFishLength(sp, view.caught.weightLb));
-      const pt = view.waterId === 'frostlight' ? { x: 248, y: 260 } : { x: 152, y: 262 };
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
+      const isFrost = view.waterId === 'frostlight';
+      const L = Math.min(isFrost ? 92 : 84, drawnFishLength(sp, view.caught.weightLb));
       const flap = Math.sin(animTime * 4) * 0.05;
-      drawFish(ctx, {
-        species: sp,
-        L,
-        dir: 1,
-        phase: animTime * 5,
-        bendAmp: 0.05 + Math.abs(flap),
-        palette,
-        animTime,
-        withShadow: true,
-        aurora: auroraOn,
-        isHero: true,
-      });
-      ctx.restore();
+
+      if (isFrost) {
+        const arch = archetypeById(sp.archetype);
+        const look = lookById(sp.id);
+        const H = L * (look?.aspect ?? arch.aspect);
+        const iceSurfaceY = 262;
+        const pt = { x: 226, y: iceSurfaceY - H * 0.44 };
+
+        ctx.save();
+        // Grounded two-layer contact shadow directly under the belly on the flat top ice surface
+        ctx.fillStyle = palette?.isNight ? 'rgba(6, 16, 34, 0.44)' : 'rgba(22, 40, 66, 0.30)';
+        ctx.beginPath();
+        ctx.ellipse(pt.x + L * 0.05, iceSurfaceY + 1, L * 0.44, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = palette?.isNight ? 'rgba(3, 8, 18, 0.62)' : 'rgba(10, 22, 38, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(pt.x + L * 0.04, iceSurfaceY + 0.5, L * 0.34, 2.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(pt.x, pt.y);
+        drawFish(ctx, {
+          species: sp,
+          L,
+          dir: 1,
+          phase: animTime * 5,
+          bendAmp: 0.03 + Math.abs(flap) * 0.5,
+          palette,
+          animTime,
+          withShadow: false,
+          aurora: auroraOn,
+          isHero: true,
+        });
+        ctx.restore();
+      } else {
+        const pt = { x: 152, y: 262 };
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        drawFish(ctx, {
+          species: sp,
+          L,
+          dir: 1,
+          phase: animTime * 5,
+          bendAmp: 0.05 + Math.abs(flap),
+          palette,
+          animTime,
+          withShadow: true,
+          aurora: auroraOn,
+          isHero: true,
+        });
+        ctx.restore();
+      }
     }
   }
 
