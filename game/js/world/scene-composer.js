@@ -109,7 +109,7 @@ export function createSceneComposer() {
     // 5. Far land layer (cached; Frostlight peaks sit below y=64)
     const farCanvas = layerCache.getOrDraw('farLand', STAGE_WIDTH, WY + 4, cacheParams, (c) => {
       if (water.id === 'willow') paintWillowFarLand(c, palette, weatherId);
-      else if (drawFrostlightLandscape) drawFrostlightLandscape('far', c, palette, weatherId);
+      else if (drawFrostlightLandscape) drawFrostlightLandscape('far', c, palette, weatherId, aurLevel);
     });
     if (water.id === 'frostlight') {
       ctx.drawImage(farCanvas, 0, 64 * k, STAGE_WIDTH * k, (WY + 4 - 64) * k, 0, 64, STAGE_WIDTH, WY + 4 - 64);
@@ -161,7 +161,7 @@ export function createSceneComposer() {
     ctx.drawImage(waterBodyStrip, 0, uwTop, 1, STAGE_HEIGHT - uwTop, 0, uwTop, STAGE_WIDTH, STAGE_HEIGHT - uwTop);
 
     // 11. Light shafts
-    drawLightShafts(ctx, palette, water, weatherId, animTime);
+    drawLightShafts(ctx, palette, water, weatherId, animTime, aurLevel);
 
     // 12. Caustic shimmer
     drawCaustics(ctx, palette, water, animTime);

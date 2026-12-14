@@ -111,12 +111,12 @@ let frostShaftCache = null;
 /**
  * Draws slanted underwater light shafts (§3.8 step 2).
  */
-export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
+export function drawLightShafts(ctx, palette, water, weatherId, animTime, aurLevel = 0) {
   if (weatherId === 'storm' || weatherId === 'fog') return;
   const lightX = palette.celestial.lightX;
   const isDuskOrDawn = (palette.minute >= 300 && palette.minute < 450) || (palette.minute >= 1040 && palette.minute < 1200);
   const baseAlpha = water.id === 'frostlight'
-    ? 0.16
+    ? (palette.isNight ? 0.14 : 0.18)
     : palette.isNight
       ? 0.05
       : isDuskOrDawn
@@ -124,36 +124,51 @@ export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
         : 0.17;
 
   if (water.id === 'frostlight' && typeof document !== 'undefined') {
-    const key = `${palette.water.ray}|${Math.round(lightX / 80)}`;
+    const aurBucket = Math.round(aurLevel * 5);
+    const key = `${palette.water.ray}|${Math.round(lightX / 80)}|${aurBucket}|${palette.isNight ? 1 : 0}`;
     if (!frostShaftCache || frostShaftCache.key !== key) {
       const c = frostShaftCache ? frostShaftCache.canvas : (() => {
         const nc = document.createElement('canvas');
         nc.width = STAGE_WIDTH;
-        nc.height = 244;
+        nc.height = 248;
         return nc;
       })();
       const sCtx = frostShaftCache ? frostShaftCache.ctx : c.getContext('2d');
-      sCtx.clearRect(0, 0, STAGE_WIDTH, 244);
+      sCtx.clearRect(0, 0, STAGE_WIDTH, 248);
+      const beamCol = aurLevel > 0.1
+        ? mixHex(palette.water.ray, '#66FFD0', aurLevel * 0.45)
+        : palette.water.ray;
       for (const h of water.holes) {
         const sx = h.x;
         const shift = (sx - lightX) * 0.15 * 2.4;
         const bx = sx + shift;
-        const grad = sCtx.createLinearGradient(sx, 0, bx, 240);
-        grad.addColorStop(0, rgba(palette.water.ray, 0.16));
-        grad.addColorStop(1, rgba(palette.water.ray, 0));
+        const grad = sCtx.createLinearGradient(sx, 0, bx, 244);
+        grad.addColorStop(0, rgba(beamCol, baseAlpha * 1.15));
+        grad.addColorStop(0.55, rgba(beamCol, baseAlpha * 0.48));
+        grad.addColorStop(1, rgba(beamCol, 0));
+
+        // Feathered outer penumbra + brighter inner core cone descending from each ice hole
         sCtx.fillStyle = grad;
         sCtx.beginPath();
-        sCtx.moveTo(sx - 18, 0);
-        sCtx.lineTo(sx + 18, 0);
-        sCtx.lineTo(bx + 63, 240);
-        sCtx.lineTo(bx - 63, 240);
+        sCtx.moveTo(sx - 22, 0);
+        sCtx.lineTo(sx + 22, 0);
+        sCtx.lineTo(bx + 76, 244);
+        sCtx.lineTo(bx - 76, 244);
+        sCtx.closePath();
+        sCtx.fill();
+
+        sCtx.beginPath();
+        sCtx.moveTo(sx - 12, 0);
+        sCtx.lineTo(sx + 12, 0);
+        sCtx.lineTo(bx + 42, 244);
+        sCtx.lineTo(bx - 42, 244);
         sCtx.closePath();
         sCtx.fill();
       }
       frostShaftCache = { key, canvas: c, ctx: sCtx };
     }
     ctx.save();
-    ctx.globalAlpha = 0.72 + 0.28 * Math.sin(0.4 * animTime);
+    ctx.globalAlpha = 0.76 + 0.24 * Math.sin(0.4 * animTime);
     ctx.drawImage(frostShaftCache.canvas, 0, 292);
     ctx.restore();
     return;

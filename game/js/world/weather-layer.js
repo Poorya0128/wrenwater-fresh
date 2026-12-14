@@ -160,6 +160,22 @@ export function drawWeatherLayer(ctx, {
     }
     ctx.stroke();
 
+    // Subtle rain splash crown ticks along the open water surface
+    ctx.strokeStyle = isStorm ? 'rgba(232, 242, 255, 0.40)' : 'rgba(224, 236, 250, 0.28)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const spPhase = (t * 3.8 + i * 0.37) % 1;
+      if (spPhase > 0.35) continue;
+      const sx = ((225 + i * 44 + Math.sin(i * 7.1) * 16) % (STAGE_WIDTH - 240)) + 220;
+      const rad = 2.5 + spPhase * 12;
+      ctx.moveTo(sx - rad, WY);
+      ctx.lineTo(sx - rad - 1.5, WY - 2.5);
+      ctx.moveTo(sx + rad, WY);
+      ctx.lineTo(sx + rad + 1.5, WY - 2.5);
+    }
+    ctx.stroke();
+
     if (isStorm) {
       const { alpha, bolt } = stormLightningAt(animTime, reduceMotion);
       if (alpha > 0.01 && bolt) {
@@ -179,28 +195,30 @@ export function drawWeatherLayer(ctx, {
     return;
   }
 
-  // Snowflakes (Frostlight snow & storm)
+  // Snowflakes in two depth planes (soft distant flakes + crisper near flakes, batched)
   if (weatherId === 'snow' || (waterId === 'frostlight' && weatherId === 'storm')) {
     const isStorm = weatherId === 'storm';
     const baseCount = isStorm ? (photo ? 160 : 200) : (photo ? 105 : 120);
     const count = Math.round(baseCount * rmScale);
     const windSpeed = isStorm ? 95 : 12;
 
-    ctx.fillStyle = 'rgba(244, 249, 255, 0.80)';
-    ctx.beginPath();
-    for (let i = 0; i < count; i++) {
-      const f = SNOW_POOL[i];
-      const y = (f.y0 + t * f.speed * (isStorm ? 1.8 : 1.0)) % (WY + 6);
-      const drift = Math.sin(t * f.swayFreq + f.phase) * f.swayAmp + t * windSpeed * windSide;
-      const x = ((f.x0 + drift) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
-      if (f.r < 1.9) {
-        ctx.rect(x - f.r, y - f.r, f.r * 2, f.r * 2);
-      } else {
-        ctx.moveTo(x + f.r, y);
-        ctx.arc(x, y, f.r, 0, Math.PI * 2);
+    for (let plane = 0; plane < 2; plane++) {
+      ctx.fillStyle = plane === 0 ? 'rgba(220, 234, 250, 0.48)' : 'rgba(246, 251, 255, 0.86)';
+      ctx.beginPath();
+      for (let i = plane; i < count; i += 2) {
+        const f = SNOW_POOL[i];
+        const y = (f.y0 + t * f.speed * (isStorm ? 1.8 : 1.0)) % (WY + 6);
+        const drift = Math.sin(t * f.swayFreq + f.phase) * f.swayAmp + t * windSpeed * windSide;
+        const x = ((f.x0 + drift) % STAGE_WIDTH + STAGE_WIDTH) % STAGE_WIDTH;
+        if (f.r < 1.9) {
+          ctx.rect(x - f.r, y - f.r, f.r * 2, f.r * 2);
+        } else {
+          ctx.moveTo(x + f.r, y);
+          ctx.arc(x, y, f.r, 0, Math.PI * 2);
+        }
       }
+      ctx.fill();
     }
-    ctx.fill();
   }
 
   ctx.restore();
