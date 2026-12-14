@@ -61,8 +61,9 @@ export function createSceneComposer() {
 
     const lightBucket = Math.round(palette.light * 20);
     const aurBucket = Math.round(aurLevel * 5);
-    const palSig = `${qHex(palette.upper)}|${qHex(palette.horizon)}|${qHex(palette.haze)}|${lightBucket}|${aurBucket}|${Math.round((palette.celestial?.lightX ?? 480) / 160)}`;
-    const palSigStatic = `${qHex(palette.water.deep)}|${qHex(palette.water.floorTop)}|${lightBucket}|${aurBucket}`;
+    const lxBucket = Math.round((palette.celestial?.lightX ?? 480) / 160);
+    const palSig = `${qHex(palette.upper)}|${qHex(palette.horizon)}|${qHex(palette.haze)}|${lightBucket}|${aurBucket}|${lxBucket}`;
+    const palSigStatic = `${qHex(palette.water.deep)}|${qHex(palette.water.floorTop)}|${lightBucket}|${aurBucket}${water.id === 'willow' ? `|${lxBucket}` : ''}`;
     const cacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig };
     const staticCacheParams = { waterId: water.id, weatherId, minute, auroraLevel: aurLevel, k, palSig: palSigStatic };
 

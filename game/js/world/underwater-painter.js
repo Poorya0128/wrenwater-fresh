@@ -69,14 +69,15 @@ const BG_MINNOWS = (() => {
 })();
 
 const WILLOW_SHAFTS = (() => {
-  const xs = [165, 295, 425, 555, 685, 825];
+  // Gaps between dock (0..215), lily clusters (242..308, 608..766), and reed clumps (758..945)
+  const xs = [218, 345, 458, 562, 672, 818];
   const rng = createRandom(hashSeed('underwater-v2', 'shafts'));
   return xs.map((x, i) => ({
     i,
     x,
-    topW: rng.range(32, 68),
-    botW: rng.range(88, 178),
-    len: rng.range(290, 410),
+    topW: rng.range(30, 58),
+    botW: rng.range(84, 162),
+    len: rng.range(295, 405),
   }));
 })();
 
@@ -176,14 +177,24 @@ export function drawLightShafts(ctx, palette, water, weatherId, animTime) {
 
     const grad = ctx.createLinearGradient(sx, topY, bx, by);
     grad.addColorStop(0, rgba(palette.water.ray, alpha));
+    grad.addColorStop(0.55, rgba(palette.water.ray, alpha * 0.42));
     grad.addColorStop(1, rgba(palette.water.ray, 0));
+
+    // Outer soft penumbra cone + brighter inner core cone (no sharp razor edges)
     ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(sx - s.topW * 0.65, topY);
+    ctx.lineTo(sx + s.topW * 0.65, topY);
+    ctx.lineTo(bx + s.botW * 0.65, by);
+    ctx.lineTo(bx - s.botW * 0.65, by);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.beginPath();
-    ctx.moveTo(sx - s.topW * 0.5, topY);
-    ctx.lineTo(sx + s.topW * 0.5, topY);
-    ctx.lineTo(bx + s.botW * 0.5, by);
-    ctx.lineTo(bx - s.botW * 0.5, by);
+    ctx.moveTo(sx - s.topW * 0.34, topY);
+    ctx.lineTo(sx + s.topW * 0.34, topY);
+    ctx.lineTo(bx + s.botW * 0.34, by);
+    ctx.lineTo(bx - s.botW * 0.34, by);
     ctx.closePath();
     ctx.fill();
   }
@@ -201,6 +212,7 @@ export function drawCaustics(ctx, palette, water, animTime) {
   ctx.lineCap = 'round';
   for (const c of CAUSTICS) {
     const x = ((c.x + animTime * 4) % (STAGE_WIDTH + 80)) - 40;
+    if (x < 210) continue; // under dock cast shadow
     const midY = c.y + Math.sin(animTime * 1.4 + c.i) * c.amp;
     ctx.strokeStyle = rgba(palette.water.ray, c.alpha);
     ctx.beginPath();
@@ -209,11 +221,12 @@ export function drawCaustics(ctx, palette, water, animTime) {
     ctx.stroke();
   }
 
-  // Sunlit caustic ribbons dancing softly along the upper sandy shelf
+  // Sunlit caustic ribbons dancing softly along the upper sandy shelf (dimmed under dock shadow)
   if (typeof water !== 'string') {
     for (const fc of FLOOR_CAUSTICS) {
       const shimmer = 0.08 + 0.08 * Math.sin(animTime * 1.8 + fc.phase);
       const sx = fc.x + Math.sin(animTime * 0.7 + fc.phase) * 8;
+      if (sx < 220) continue;
       const pts = water.floor;
       let d = pts[0][1];
       for (let i = 0; i < pts.length - 1; i++) {
@@ -238,6 +251,8 @@ export function drawCaustics(ctx, palette, water, animTime) {
  */
 export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   const pts = water.floor.map(([x, d]) => ({ x, y: depthToStageY(d) }));
+  const isFrost = water.id === 'frostlight';
+  const lightX = palette.celestial?.lightX ?? 480;
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, pts[0].y);
@@ -251,10 +266,10 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   ctx.lineTo(0, STAGE_HEIGHT);
   ctx.closePath();
 
-  const sandyTop = mixHex(palette.water.floorTop, '#7D7B52', water.id === 'willow' ? 0.35 : 0.1);
+  const sandyTop = mixHex(palette.water.floorTop, isFrost ? '#607B96' : '#858256', isFrost ? 0.28 : 0.38);
   const floorGrad = ctx.createLinearGradient(0, WY + 34, 0, STAGE_HEIGHT);
   floorGrad.addColorStop(0, sandyTop);
-  floorGrad.addColorStop(0.28, palette.water.floorTop);
+  floorGrad.addColorStop(0.26, palette.water.floorTop);
   floorGrad.addColorStop(1, palette.water.floorBottom);
   ctx.fillStyle = floorGrad;
   ctx.fill();
@@ -263,8 +278,8 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   ctx.save();
   ctx.clip();
 
-  // Warm sandy top rim shelf (18px thick along the slope)
-  ctx.fillStyle = rgba(lightenHex(sandyTop, 0.22), 0.55);
+  // Lit sandy/silty top rim shelf (18px thick along the slope)
+  ctx.fillStyle = rgba(lightenHex(sandyTop, 0.24), 0.58);
   ctx.beginPath();
   ctx.moveTo(0, pts[0].y);
   for (let i = 0; i < pts.length - 1; i++) {
@@ -283,20 +298,27 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   ctx.closePath();
   ctx.fill();
 
-  // 4 layered earth/clay cutaway strata bands so the lower slope has rich texture instead of a flat void
-  const strataColors = [
-    mixHex(palette.water.floorTop, '#4A5C4E', 0.45),
-    mixHex(palette.water.floorTop, '#354540', 0.6),
-    mixHex(palette.water.floorBottom, '#24312E', 0.5),
-    shadeHex(palette.water.floorBottom, 0.25),
-  ];
+  // Layered earth/clay (Willow) or glacial slate-shale (Frostlight) cutaway strata bands
+  const strataColors = isFrost
+    ? [
+        mixHex(palette.water.floorTop, '#3F5670', 0.45),
+        mixHex(palette.water.floorTop, '#2B3E54', 0.58),
+        mixHex(palette.water.floorBottom, '#1B283A', 0.52),
+        shadeHex(palette.water.floorBottom, 0.28),
+      ]
+    : [
+        mixHex(palette.water.floorTop, '#4C5E4E', 0.45),
+        mixHex(palette.water.floorTop, '#36463F', 0.58),
+        mixHex(palette.water.floorBottom, '#23312D', 0.52),
+        shadeHex(palette.water.floorBottom, 0.26),
+      ];
   for (let band = 0; band < strataColors.length; band++) {
     const dy = 24 + band * 48;
-    ctx.fillStyle = rgba(strataColors[band], 0.42 + band * 0.08);
+    ctx.fillStyle = rgba(strataColors[band], 0.44 + band * 0.08);
     ctx.beginPath();
     ctx.moveTo(0, pts[0].y + dy);
     for (let i = 0; i < pts.length - 1; i++) {
-      const waveY = Math.sin(i * 1.3 + band) * 5;
+      const waveY = Math.sin(i * 1.45 + band * 1.2) * 5.5;
       const mx = (pts[i].x + pts[i + 1].x) * 0.5;
       const my = (pts[i].y + pts[i + 1].y) * 0.5 + dy + waveY;
       ctx.quadraticCurveTo(pts[i].x, pts[i].y + dy + waveY, mx, my);
@@ -307,7 +329,46 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
     ctx.fill();
   }
 
-  // Embedded river cobbles & pebbles packed cleanly across the soil cutaway (zero save/restore per stone)
+  // Batched fine sediment seam highlights along top of each stratum
+  ctx.strokeStyle = rgba(lightenHex(palette.water.floorTop, 0.20), 0.16);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let band = 0; band < strataColors.length; band++) {
+    const dy = 24 + band * 48;
+    ctx.moveTo(0, pts[0].y + dy);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const waveY = Math.sin(i * 1.45 + band * 1.2) * 5.5;
+      const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+      const my = (pts[i].y + pts[i + 1].y) * 0.5 + dy + waveY;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y + dy + waveY, mx, my);
+    }
+  }
+  ctx.stroke();
+
+  // Dock cast shadow darkening the left bank shelf (x=0..225) at Willow
+  if (!isFrost) {
+    const dockShift = Math.max(-20, Math.min(35, (210 - lightX) * 0.07));
+    const bankShadow = ctx.createLinearGradient(0, 290, 235 + dockShift, 390);
+    bankShadow.addColorStop(0, rgba('#101916', 0.45));
+    bankShadow.addColorStop(0.75, rgba('#14201C', 0.22));
+    bankShadow.addColorStop(1, rgba('#14201C', 0));
+    ctx.fillStyle = bankShadow;
+    ctx.fillRect(0, 280, 260, 140);
+  }
+
+  // Batched underside AO pockets for embedded river cobbles
+  ctx.fillStyle = rgba('#0E1614', 0.34);
+  ctx.beginPath();
+  for (const cs of CUTAWAY_STONES) {
+    const surfaceY = depthToStageY(floorDepthAtFn(water, cs.x));
+    const maxDrop = Math.max(12, STAGE_HEIGHT - surfaceY - 6);
+    const cy = surfaceY + 8 + cs.depthFrac * maxDrop;
+    ctx.moveTo(cs.x + 1 + cs.rx * 1.05, cy + 1.5);
+    ctx.ellipse(cs.x + 1, cy + 1.5, cs.rx * 1.05, cs.ry * 0.95, cs.rot, 0, Math.PI * 2);
+  }
+  ctx.fill();
+
+  // Embedded river cobbles & pebbles packed cleanly across the soil cutaway
   for (const cs of CUTAWAY_STONES) {
     const surfaceY = depthToStageY(floorDepthAtFn(water, cs.x));
     const maxDrop = Math.max(12, STAGE_HEIGHT - surfaceY - 6);
@@ -316,37 +377,56 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
       ? lightenHex(palette.water.floorTop, cs.tone * 0.9)
       : mixHex(palette.water.floorTop, palette.water.floorBottom, 0.55 - cs.tone);
 
-    ctx.fillStyle = rgba(baseStone, 0.62);
+    ctx.fillStyle = rgba(baseStone, 0.68);
     ctx.beginPath();
     ctx.ellipse(cs.x, cy, cs.rx, cs.ry, cs.rot, 0, Math.PI * 2);
     ctx.fill();
 
     if (cs.inked) {
-      ctx.strokeStyle = rgba('#18211E', 0.45);
+      ctx.strokeStyle = rgba('#141E1B', 0.45);
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.strokeStyle = rgba(lightenHex(baseStone, 0.35), 0.35);
+      ctx.strokeStyle = rgba(lightenHex(baseStone, 0.38), 0.38);
       ctx.beginPath();
       ctx.ellipse(cs.x, cy, cs.rx * 0.72, cs.ry * 0.65, cs.rot, Math.PI * 1.1, Math.PI * 1.88);
       ctx.stroke();
     }
   }
 
-  // Submerged gnarled roots embedded under the dock bank at Willow
-  if (water.id === 'willow') {
-    const rootCol = mixHex('#3D2E22', palette.water.floorBottom, 0.35);
-    ctx.strokeStyle = rgba(rootCol, 0.78);
+  // Submerged gnarled roots embedded under the dock bank at Willow (shaded bark + upper light + soil pocket)
+  if (!isFrost) {
+    const rootDark = mixHex('#271D15', palette.water.floorBottom, 0.30);
+    const rootMain = mixHex('#493627', palette.water.floorBottom, 0.32);
+    const rootLit = mixHex('#6E523B', palette.water.floorTop, 0.30);
     ctx.lineCap = 'round';
-    for (const [x0, y0, cx, cy, x1, y1, w] of [
-      [18, 326, 66, 365, 130, 412, 7],
-      [44, 340, 108, 378, 175, 396, 5],
+    const rootCurves = [
+      [18, 326, 66, 365, 130, 412, 7.5],
+      [44, 340, 108, 378, 175, 396, 5.2],
       [96, 365, 152, 418, 224, 448, 4.5],
-      [148, 386, 198, 434, 265, 488, 3.5],
-    ]) {
+      [148, 386, 198, 434, 265, 488, 3.6],
+      [68, 368, 92, 405, 118, 434, 2.8],
+    ];
+    for (const [x0, y0, cx, cy, x1, y1, w] of rootCurves) {
+      // Dark crevice shadow
+      ctx.strokeStyle = rgba(rootDark, 0.65);
+      ctx.lineWidth = w + 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + 1.5);
+      ctx.quadraticCurveTo(cx, cy + 1.5, x1, y1 + 1.5);
+      ctx.stroke();
+      // Main root body
+      ctx.strokeStyle = rgba(rootMain, 0.88);
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
       ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.stroke();
+      // Upper bark rim
+      ctx.strokeStyle = rgba(rootLit, 0.55);
+      ctx.lineWidth = Math.max(1, w * 0.32);
+      ctx.beginPath();
+      ctx.moveTo(x0 + 0.5, y0 - w * 0.25);
+      ctx.quadraticCurveTo(cx + 0.5, cy - w * 0.25, x1, y1 - w * 0.2);
       ctx.stroke();
     }
   }
@@ -361,17 +441,17 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
     ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
   }
   ctx.lineTo(STAGE_WIDTH, pts[pts.length - 1].y);
-  ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.25), 0.75);
+  ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.28), 0.78);
   ctx.lineWidth = 2.6;
   ctx.stroke();
 
-  ctx.strokeStyle = rgba('#1D2824', 0.6);
+  ctx.strokeStyle = rgba('#18221F', 0.62);
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // 65 seeded pebbles scattered along the open floor contour (batched by tone bucket)
+  // 45 seeded pebbles scattered along the open floor contour (batched by tone bucket)
   const pebbles = getPebbles(water);
-  const pebBuckets = [palette.water.floorBottom, sandyTop, lightenHex(sandyTop, 0.14)];
+  const pebBuckets = [palette.water.floorBottom, sandyTop, lightenHex(sandyTop, 0.16)];
   for (let b = 0; b < 3; b++) {
     ctx.fillStyle = pebBuckets[b];
     ctx.beginPath();
@@ -384,7 +464,7 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
     }
     ctx.fill();
   }
-  ctx.strokeStyle = rgba('#1D2824', 0.42);
+  ctx.strokeStyle = rgba('#18221F', 0.44);
   ctx.lineWidth = 0.8;
   ctx.beginPath();
   for (const p of pebbles) {
@@ -394,7 +474,7 @@ export function drawLakebed(ctx, palette, water, floorDepthAtFn) {
   }
   ctx.stroke();
 
-  ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.35), 0.62);
+  ctx.strokeStyle = rgba(lightenHex(sandyTop, 0.36), 0.64);
   ctx.lineWidth = 0.9;
   ctx.beginPath();
   for (const p of pebbles) {

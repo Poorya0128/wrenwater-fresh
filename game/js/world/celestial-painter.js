@@ -234,8 +234,8 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
   const t = reduceMotion ? animTime * 0.5 : animTime;
 
   if (typeof document === 'undefined') return;
-  const bw = 192;
-  const bh = 48;
+  const bw = 160;
+  const bh = 36;
   const aurH = 192;
   if (!auroraBufCanvas) {
     auroraBufCanvas = document.createElement('canvas');
@@ -244,7 +244,7 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
     auroraBufCtx = auroraBufCanvas.getContext('2d');
   }
 
-  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 4)}`;
+  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 3)}`;
   if (sig !== auroraLastSig) {
     auroraLastSig = sig;
     const ac = auroraBufCtx;
@@ -255,7 +255,7 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
     for (let k = 0; k < AURORA_CURTAINS.length; k++) {
       const c = AURORA_CURTAINS[k];
       const strip = getAuroraStrip(c.color);
-      for (let bx = 6; bx < bw - 6; bx += 12) {
+      for (let bx = 6; bx < bw - 6; bx += 16) {
         const x = (bx / bw) * STAGE_WIDTH;
         const edgeFade = Math.min(1, Math.min(x / 90, (STAGE_WIDTH - x) / 90));
         const ybStage = c.base + 22 * Math.sin(0.0055 * x + 1.7 * k + 0.05 * t) + 9 * Math.sin(0.015 * x - 0.11 * t);
@@ -269,7 +269,7 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
         const by = (ybStage / aurH) * bh;
         const bTop = (topYStage / aurH) * bh;
         ac.globalAlpha = stripAlpha;
-        ac.drawImage(strip, bx - 12, bTop, 24, Math.max(1, by - bTop));
+        ac.drawImage(strip, bx - 12, bTop, 26, Math.max(1, by - bTop));
       }
     }
     ac.restore();
