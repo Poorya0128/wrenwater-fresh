@@ -222,22 +222,25 @@
 }
 
 .btn-ghost-dark {
-  background: transparent;
+  background: rgba(12, 18, 30, 0.64);
   color: var(--ink-text);
-  border-color: rgba(255, 244, 220, 0.55);
+  border-color: rgba(218, 178, 96, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
 .btn-ghost-dark:hover:not(:disabled),
 .btn-ghost-dark.is-hover:not(:disabled) {
-  background: rgba(255, 244, 220, 0.12);
-  border-color: var(--ink-text);
+  background: rgba(22, 32, 52, 0.80);
+  border-color: var(--gold-300);
   transform: translateY(-1px);
 }
 
 .btn-ghost-dark:active:not(:disabled),
 .btn-ghost-dark.is-pressed:not(:disabled) {
   transform: translateY(1px);
-  background: rgba(255, 244, 220, 0.18);
+  background: rgba(18, 26, 44, 0.90);
 }
 
 .btn-ghost-paper {
@@ -319,8 +322,9 @@
   padding: 0 7px;
   border-radius: 6px;
   background: linear-gradient(180deg, var(--ink-700) 0%, var(--ink-800) 100%);
-  border: 1px solid var(--keycap-border);
+  border: 1px solid rgba(201, 164, 90, 0.50);
   border-bottom: 3px solid var(--keycap-lip);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   font-family: var(--font-condensed);
   font-weight: 800;
   font-size: 13px;
@@ -342,22 +346,24 @@
   background-color: var(--paper-200);
   background-image:
     var(--paper-grain-url),
-    radial-gradient(ellipse at 18% 12%, rgba(255, 252, 244, 0.72) 0%, transparent 58%),
-    radial-gradient(ellipse at 85% 92%, rgba(210, 182, 134, 0.28) 0%, transparent 55%);
+    radial-gradient(ellipse at 18% 12%, rgba(255, 252, 244, 0.78) 0%, transparent 58%),
+    radial-gradient(ellipse at 85% 92%, rgba(198, 168, 118, 0.30) 0%, transparent 55%);
   background-size: 128px 128px, 100% 100%, 100% 100%;
-  border: 1px solid var(--paper-line);
+  border: 1px solid #B59C72;
   border-radius: 14px;
   color: var(--quill);
   box-shadow:
-    inset 0 0 22px rgba(138, 106, 62, 0.14),
-    0 14px 30px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 rgba(255, 253, 245, 0.72),
+    inset 0 0 24px rgba(138, 106, 62, 0.16),
+    0 16px 32px rgba(0, 0, 0, 0.36);
 }
 
 .paper-panel::before {
   content: "";
   position: absolute;
   inset: 6px;
-  border: 1px solid rgba(201, 164, 90, 0.45);
+  border: 1px solid rgba(188, 148, 76, 0.48);
+  box-shadow: inset 0 0 0 1px rgba(255, 252, 242, 0.35);
   border-radius: 9px;
   pointer-events: none;
 }
@@ -365,12 +371,13 @@
 .ink-panel {
   position: relative;
   background: var(--ink-panel-bg);
-  border: 1px solid rgba(201, 164, 90, 0.45);
+  border: 1px solid rgba(201, 164, 90, 0.54);
   border-radius: 14px;
   color: var(--ink-text);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 14px 30px rgba(0, 0, 0, 0.35);
+    inset 0 0 0 1px rgba(218, 178, 96, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 16px 32px rgba(0, 0, 0, 0.42);
 }
 
 /* Section title with gold squiggle */
@@ -407,8 +414,8 @@
   height: 34px;
   padding: 0 14px;
   border-radius: 17px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid rgba(181, 156, 114, 0.35);
+  background: rgba(251, 245, 232, 0.45);
   color: var(--quill-soft);
   font-family: var(--font-condensed);
   font-weight: 800;
@@ -418,17 +425,22 @@
   text-transform: uppercase;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 150ms ease-out, color 150ms ease-out;
+  transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .tab-pill:hover:not(.is-active),
 .tab-pill.is-hover:not(.is-active) {
-  background: rgba(43, 33, 24, 0.06);
+  background: rgba(251, 245, 232, 0.85);
+  border-color: rgba(181, 156, 114, 0.72);
   color: var(--quill);
 }
 
 .tab-pill.is-active {
-  background: var(--quill);
+  background: linear-gradient(180deg, #3C2E22 0%, #2B2118 100%);
+  border-color: rgba(201, 164, 90, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 210, 0.18),
+    0 2px 6px rgba(43, 33, 24, 0.22);
   color: var(--paper-100);
 }
 
@@ -489,7 +501,9 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 8px;
-  background: var(--teal-400);
+  background: linear-gradient(180deg, #3A8A8D 0%, var(--teal-400) 100%);
+  border: 1px solid rgba(28, 78, 82, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
   color: var(--btn-secondary-text);
   font-family: var(--font-condensed);
   font-weight: 800;
@@ -676,8 +690,8 @@
   max-width: 540px;
   padding: 0 18px;
   border-radius: 20px;
-  background: rgba(18, 26, 42, 0.90);
-  border: 1px solid var(--teal-400);
+  background: rgba(16, 24, 40, 0.94);
+  border: 1.5px solid var(--teal-400);
   color: var(--ink-text);
   font-family: var(--font-condensed);
   font-weight: 600;
@@ -686,7 +700,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 248, 224, 0.14),
+    0 10px 22px rgba(0, 0, 0, 0.42);
   animation: toast-in 180ms ease-out forwards;
 }
 

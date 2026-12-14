@@ -718,10 +718,20 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
       ctx.arc(ax, WY, 2.2, 0, Math.PI * 2);
       ctx.fill();
 
+      const labelY = view.waterId === 'frostlight' ? WY - 17 : WY - 10;
+      const aimText = `${view.aimM.toFixed(0)} m · ${view.depthM.toFixed(1)} m`;
       ctx.font = canvasFont('condensed', 600, 13);
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255, 244, 220, 0.88)';
-      ctx.fillText(`${view.aimM.toFixed(0)} m · ${view.depthM.toFixed(1)} m`, ax, WY - 9);
+      ctx.textBaseline = 'middle';
+      if (view.waterId === 'frostlight') {
+        const tw = ctx.measureText(aimText).width;
+        ctx.fillStyle = 'rgba(13, 18, 30, 0.62)';
+        ctx.beginPath();
+        ctx.roundRect(ax - tw * 0.5 - 6, labelY - 8, tw + 12, 16, 4);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255, 244, 220, 0.94)';
+      ctx.fillText(aimText, ax, labelY);
       ctx.restore();
       return;
     }

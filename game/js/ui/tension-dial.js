@@ -31,6 +31,19 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
   ];
 
   ctx.save();
+  // Warm parchment gauge face wash + hairline brass outer bezel
+  ctx.fillStyle = 'rgba(251, 245, 232, 0.52)';
+  ctx.beginPath();
+  ctx.arc(CX, CY, R - 8, Math.PI, Math.PI * 2, false);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(176, 134, 58, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(CX, CY, R + 9, Math.PI, Math.PI * 2, false);
+  ctx.stroke();
+
   ctx.lineWidth = 14;
   ctx.lineCap = 'butt';
   for (const z of zones) {
@@ -70,6 +83,35 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
   ctx.textAlign = 'right';
   ctx.fillText('SNAP', W - 10, 98);
 
+  // Needle drawn BEFORE central readout plaque so the dial hand never overlaps the digits
+  const trembleDeg = T > 0.85 && !reduceMotion ? Math.sin(animTime * 42) * 1.5 : 0;
+  const nAng = angForPct(clamp(T, 0, 1.18)) + (trembleDeg * Math.PI) / 180;
+  ctx.strokeStyle = '#2B2118';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(CX, CY);
+  ctx.lineTo(CX + Math.cos(nAng) * 74, CY + Math.sin(nAng) * 74);
+  ctx.stroke();
+
+  ctx.fillStyle = '#2B2118';
+  ctx.beginPath();
+  ctx.arc(CX, CY, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#C9962B';
+  ctx.beginPath();
+  ctx.arc(CX, CY, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Framed central readout plaque cleanly above hub (y=43..93 vs hub top y=97.5)
+  ctx.fillStyle = 'rgba(251, 245, 232, 0.94)';
+  ctx.strokeStyle = 'rgba(176, 134, 58, 0.72)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(CX - 66, 43, 132, 50, 8);
+  ctx.fill();
+  ctx.stroke();
+
   // Zone colour for text readout
   let pctColor = '#2B2118';
   if (T < 0.10) pctColor = '#466D8F';
@@ -81,12 +123,11 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
   ctx.textBaseline = 'middle';
   ctx.font = canvasFont('condensed', 800, 28);
   ctx.fillStyle = pctColor;
-  ctx.fillText(`${readout.tensionPct}%`, CX, 66);
+  ctx.fillText(`${readout.tensionPct}%`, CX, 59);
 
   ctx.font = canvasFont('condensed', 600, 13);
   ctx.fillStyle = '#6B5642';
-  ctx.fillText(`PULL ${readout.pullLb.toFixed(1)} lb / LINE ${Math.round(readout.pullLb / Math.max(0.05, T) || 10)} lb`.replace(/LINE \d+/, (m) => m), CX, 90);
-  // Accurate line label if passed directly:
+  ctx.fillText(`PULL ${readout.pullLb.toFixed(1)} lb / LINE ${Math.round(readout.pullLb / Math.max(0.05, T) || 10)} lb`.replace(/LINE \d+/, (m) => m), CX, 80);
   ctx.restore();
 }
 
@@ -109,6 +150,19 @@ export function drawTensionDial(canvas, readout, { lineLb = 10, overload = 0, T 
   ];
 
   ctx.save();
+  // Warm parchment gauge face wash + hairline brass outer bezel
+  ctx.fillStyle = 'rgba(251, 245, 232, 0.52)';
+  ctx.beginPath();
+  ctx.arc(CX, CY, R - 8, Math.PI, Math.PI * 2, false);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(176, 134, 58, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(CX, CY, R + 10, Math.PI, Math.PI * 2, false);
+  ctx.stroke();
+
   ctx.lineWidth = 14;
   ctx.lineCap = 'butt';
   for (const z of zones) {
@@ -145,23 +199,7 @@ export function drawTensionDial(canvas, readout, { lineLb = 10, overload = 0, T 
   ctx.textAlign = 'right';
   ctx.fillText('SNAP', W - 10, 98);
 
-  let pctColor = '#2B2118';
-  if (T < 0.10) pctColor = '#466D8F';
-  else if (T < 0.30) pctColor = '#3E7A45';
-  else if (T <= 0.85) pctColor = '#B87216';
-  else pctColor = '#B62438';
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = canvasFont('condensed', 800, 28);
-  ctx.fillStyle = pctColor;
-  ctx.fillText(`${readout.tensionPct}%`, CX, 66);
-
-  ctx.font = canvasFont('condensed', 600, 13);
-  ctx.fillStyle = '#6B5642';
-  ctx.fillText(`PULL ${readout.pullLb.toFixed(1)} lb / LINE ${lineLb} lb`, CX, 88);
-
-  // Needle
+  // Needle drawn BEFORE central readout plaque so the dial hand never overlaps digits
   const trembleDeg = T > 0.85 && !reduceMotion ? Math.sin(animTime * 42) * 1.5 : 0;
   const nAng = angForPct(clamp(T, 0, 1.18)) + (trembleDeg * Math.PI) / 180;
   ctx.strokeStyle = '#2B2118';
@@ -181,6 +219,37 @@ export function drawTensionDial(canvas, readout, { lineLb = 10, overload = 0, T 
   ctx.beginPath();
   ctx.arc(CX, CY, 3, 0, Math.PI * 2);
   ctx.fill();
+
+  // Framed parchment + brass plaque cleanly above hub (y=43..93 vs hub top y=97.5)
+  ctx.fillStyle = 'rgba(251, 245, 232, 0.94)';
+  ctx.strokeStyle = 'rgba(176, 134, 58, 0.72)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(CX - 66, 43, 132, 50, 8);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(CX - 60, 44.5);
+  ctx.lineTo(CX + 60, 44.5);
+  ctx.stroke();
+
+  let pctColor = '#2B2118';
+  if (T < 0.10) pctColor = '#466D8F';
+  else if (T < 0.30) pctColor = '#3E7A45';
+  else if (T <= 0.85) pctColor = '#B87216';
+  else pctColor = '#B62438';
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = canvasFont('condensed', 800, 28);
+  ctx.fillStyle = pctColor;
+  ctx.fillText(`${readout.tensionPct}%`, CX, 59);
+
+  ctx.font = canvasFont('condensed', 600, 13);
+  ctx.fillStyle = '#6B5642';
+  ctx.fillText(`PULL ${readout.pullLb.toFixed(1)} lb / LINE ${lineLb} lb`, CX, 80);
 
   ctx.restore();
 }
