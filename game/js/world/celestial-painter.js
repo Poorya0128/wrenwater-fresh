@@ -64,27 +64,43 @@ let moonSpriteCache = null;
 function paintMoonAtOrigin(ctx, r, palette) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  const mGlow = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 5);
-  mGlow.addColorStop(0, rgba(palette.glow, 0.4));
-  mGlow.addColorStop(0.5, rgba(palette.glow, 0.12));
+  const mGlow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 4.8);
+  mGlow.addColorStop(0, rgba(palette.glow, 0.34));
+  mGlow.addColorStop(0.38, rgba(palette.glow, 0.14));
   mGlow.addColorStop(1, rgba(palette.glow, 0));
   ctx.fillStyle = mGlow;
   ctx.beginPath();
-  ctx.arc(0, 0, r * 5, 0, Math.PI * 2);
+  ctx.arc(0, 0, r * 4.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  ctx.fillStyle = palette.core;
+  // Moon disc with warm-ivory lit face and gentle terminator shading
+  const discGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+  discGrad.addColorStop(0, '#FFFDF4');
+  discGrad.addColorStop(0.7, palette.core);
+  discGrad.addColorStop(1, shadeHex(palette.core, 0.16));
+  ctx.fillStyle = discGrad;
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle moon craters
-  ctx.fillStyle = shadeHex(palette.core, 0.12);
+  // Subtle lunar mare craters clipped cleanly inside disc
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = rgba(shadeHex(palette.core, 0.20), 0.55);
   ctx.beginPath();
-  ctx.arc(-4, -3, 3.6, 0, Math.PI * 2);
-  ctx.arc(5, 4, 2.8, 0, Math.PI * 2);
+  ctx.arc(-4.2, -3.2, 3.8, 0, Math.PI * 2);
+  ctx.arc(5.4, 4.2, 3.0, 0, Math.PI * 2);
+  ctx.arc(-2.0, 6.2, 2.2, 0, Math.PI * 2);
   ctx.fill();
+
+  // Subtle crescent limb shadow on lower-right rim
+  ctx.strokeStyle = rgba(shadeHex(palette.core, 0.28), 0.45);
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.arc(0, 0, r - 0.8, -0.25, Math.PI * 0.85);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function getMoonSprite(r, palette) {
@@ -170,9 +186,9 @@ export function drawCelestialBody(ctx, palette) {
 }
 
 const AURORA_CURTAINS = [
-  { color: '#52FFB2', peakAlpha: 0.58, base: 108 },
-  { color: '#38E0F0', peakAlpha: 0.44, base: 128 },
-  { color: '#A57CFF', peakAlpha: 0.34, base: 148 },
+  { color: '#52FFB2', peakAlpha: 0.60, base: 112 },
+  { color: '#38E0F0', peakAlpha: 0.46, base: 128 },
+  { color: '#A57CFF', peakAlpha: 0.30, base: 146 },
 ];
 
 const auroraStripCache = new Map();
@@ -181,25 +197,26 @@ function getAuroraStrip(color) {
   if (auroraStripCache.has(color)) return auroraStripCache.get(color);
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
-  c.width = 48;
+  c.width = 36;
   c.height = 128;
   const sCtx = c.getContext('2d');
   const g = sCtx.createLinearGradient(0, 128, 0, 0);
   g.addColorStop(0, rgba(color, 0));
-  g.addColorStop(0.16, rgba(color, 1));
-  g.addColorStop(0.62, rgba(color, 0.45));
+  g.addColorStop(0.10, rgba('#C8FFF0', 0.95));
+  g.addColorStop(0.22, rgba(color, 0.88));
+  g.addColorStop(0.60, rgba(color, 0.38));
   g.addColorStop(1, rgba(color, 0));
   sCtx.fillStyle = g;
-  sCtx.fillRect(0, 0, 48, 128);
+  sCtx.fillRect(0, 0, 36, 128);
 
-  // Soft horizontal feathering so overlapping curtain plumes never create vertical strip seams
+  // Soft horizontal feathering so overlapping curtain plumes read as silky vertical rays without seams
   sCtx.globalCompositeOperation = 'destination-in';
-  const hg = sCtx.createLinearGradient(0, 0, 48, 0);
+  const hg = sCtx.createLinearGradient(0, 0, 36, 0);
   hg.addColorStop(0, 'rgba(255,255,255,0)');
-  hg.addColorStop(0.5, 'rgba(255,255,255,1)');
+  hg.addColorStop(0.48, 'rgba(255,255,255,1)');
   hg.addColorStop(1, 'rgba(255,255,255,0)');
   sCtx.fillStyle = hg;
-  sCtx.fillRect(0, 0, 48, 128);
+  sCtx.fillRect(0, 0, 36, 128);
 
   auroraStripCache.set(color, c);
   return c;
@@ -217,9 +234,9 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
   const t = reduceMotion ? animTime * 0.5 : animTime;
 
   if (typeof document === 'undefined') return;
-  const bw = 160;
-  const bh = 36;
-  const aurH = 190;
+  const bw = 192;
+  const bh = 48;
+  const aurH = 192;
   if (!auroraBufCanvas) {
     auroraBufCanvas = document.createElement('canvas');
     auroraBufCanvas.width = bw;
@@ -227,7 +244,7 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
     auroraBufCtx = auroraBufCanvas.getContext('2d');
   }
 
-  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 5)}`;
+  const sig = `${Math.round(strength * 20)}|${Math.floor(t * 4)}`;
   if (sig !== auroraLastSig) {
     auroraLastSig = sig;
     const ac = auroraBufCtx;
@@ -238,19 +255,21 @@ export function drawAurora(ctx, strength, animTime, reduceMotion = false) {
     for (let k = 0; k < AURORA_CURTAINS.length; k++) {
       const c = AURORA_CURTAINS[k];
       const strip = getAuroraStrip(c.color);
-      for (let bx = 0; bx < bw; bx += 16) {
+      for (let bx = 6; bx < bw - 6; bx += 12) {
         const x = (bx / bw) * STAGE_WIDTH;
-        const ybStage = c.base + 24 * Math.sin(0.0055 * x + 1.7 * k + 0.05 * t) + 10 * Math.sin(0.015 * x - 0.11 * t);
-        const hStage = 98 + 26 * Math.sin(0.009 * x + k);
-        const topYStage = Math.max(6, ybStage - hStage);
-        const ripple = 0.55 + 0.45 * Math.sin(0.011 * x + 0.07 * t + k);
-        const stripAlpha = Math.min(0.62, c.peakAlpha * strength * ripple);
+        const edgeFade = Math.min(1, Math.min(x / 90, (STAGE_WIDTH - x) / 90));
+        const ybStage = c.base + 22 * Math.sin(0.0055 * x + 1.7 * k + 0.05 * t) + 9 * Math.sin(0.015 * x - 0.11 * t);
+        const hStage = 92 + 28 * Math.sin(0.009 * x + k) + 14 * Math.sin(0.029 * x - 0.09 * t);
+        const topYStage = Math.max(8, ybStage - hStage);
+        const ray = 0.55 + 0.45 * Math.sin(0.032 * x + 0.18 * t + k * 2.1);
+        const ripple = 0.58 + 0.42 * Math.sin(0.011 * x + 0.07 * t + k);
+        const stripAlpha = Math.min(0.48, c.peakAlpha * strength * ripple * (0.65 + 0.35 * ray) * edgeFade);
         if (stripAlpha <= 0.01 || !strip) continue;
 
         const by = (ybStage / aurH) * bh;
         const bTop = (topYStage / aurH) * bh;
         ac.globalAlpha = stripAlpha;
-        ac.drawImage(strip, bx - 8, bTop, 32, Math.max(1, by - bTop));
+        ac.drawImage(strip, bx - 12, bTop, 24, Math.max(1, by - bTop));
       }
     }
     ac.restore();

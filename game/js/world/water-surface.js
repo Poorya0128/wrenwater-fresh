@@ -48,54 +48,119 @@ export function drawPerspectiveLakeShimmer(ctx, palette, waterId, animTime) {
   const lightX = palette.celestial?.lightX ?? 600;
   ctx.save();
   ctx.lineCap = 'round';
-  for (let i = 0; i < 18; i++) {
-    const t = i / 17;
+
+  // Isolated grazing sun/moon sparkle glints that widen and fade toward foreground
+  for (let i = 0; i < 22; i++) {
+    const t = i / 21;
     const y = 219 + t * 57;
-    const spread = 18 + t * 96;
-    const jitter = Math.sin(animTime * 1.4 + i * 2.1) * (4 + t * 10);
+    const spread = 14 + t * 108;
+    const jitter = Math.sin(animTime * 1.4 + i * 2.1) * (3 + t * 9);
     const x = lightX + Math.sin(i * 3.7) * spread + jitter;
-    const w = 10 + t * 30;
-    const alpha = (0.18 + 0.28 * Math.sin(animTime * 2.2 + i)) * (palette.isNight ? 0.45 : 0.9);
+    const w = 8 + t * 32;
+    const gate = Math.max(0, Math.sin(animTime * 2.1 + i * 1.3));
+    const alpha = (0.12 + 0.34 * gate) * (palette.isNight ? 0.50 : 0.92);
     if (alpha > 0.03) {
       ctx.strokeStyle = rgba(palette.core, alpha);
-      ctx.lineWidth = 1.1 + t * 0.9;
+      ctx.lineWidth = 1.0 + t * 1.0;
       ctx.beginPath();
       ctx.moveTo(x - w * 0.5, y);
       ctx.lineTo(x + w * 0.5, y);
       ctx.stroke();
     }
   }
-  for (let i = 0; i < 6; i++) {
-    const y = 234 + i * 7;
-    const fade = 1 - i / 6;
-    const sway = Math.sin(animTime * 1.1 + i * 0.9) * (3 + i);
-    ctx.fillStyle = rgba('#3C5F2E', 0.20 * fade * (0.5 + 0.5 * palette.light));
-    ctx.fillRect(710 + sway, y, 225 - i * 12, 3);
-    ctx.fillStyle = rgba('#4E7350', 0.14 * fade * (0.5 + 0.5 * palette.light));
-    ctx.fillRect(190 + sway * 0.5, y + 6, 150, 2.2);
+
+  // Soft distance-attenuated broken tree & bank reflections (round-ended ripple strokes, no flat bars)
+  const treeReflectCol = mixHex('#2F4F28', palette.water.surface, 0.32);
+  const hillReflectCol = mixHex('#446446', palette.water.surface, 0.40);
+  const isLanternLit = palette.minute >= 1020 || palette.minute < 420;
+  for (let i = 0; i < 7; i++) {
+    const f = i / 6;
+    const y = 232 + i * 6.5;
+    const fade = 1 - f * 0.85;
+    const sway = Math.sin(animTime * 1.15 + i * 0.95) * (2.5 + i * 0.9);
+    const alphaScale = (0.52 + 0.48 * palette.light) * fade;
+
+    // Right-bank willow canopy reflection broken into organic segments
+    ctx.strokeStyle = rgba(treeReflectCol, 0.24 * alphaScale);
+    ctx.lineWidth = 2.6 - f * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(695 + sway, y);
+    ctx.lineTo(790 + sway * 0.6, y);
+    ctx.moveTo(812 - sway * 0.5, y + 1.5);
+    ctx.lineTo(942 + sway * 0.4, y + 1.5);
+    ctx.stroke();
+
+    // Left-cove meadow oak & dock-bank reflection
+    ctx.strokeStyle = rgba(hillReflectCol, 0.16 * alphaScale);
+    ctx.lineWidth = 2.2 - f * 0.6;
+    ctx.beginPath();
+    ctx.moveTo(205 + sway * 0.5, y + 4);
+    ctx.lineTo(318 - sway * 0.4, y + 4);
+    ctx.stroke();
+  }
+
+  // Warm lantern shimmer ripple on the far surface beside the dock at dusk/night
+  if (isLanternLit) {
+    for (let i = 0; i < 4; i++) {
+      const y = 266 + i * 3.5;
+      const sway = Math.sin(animTime * 2.4 + i * 1.4) * 3;
+      ctx.strokeStyle = rgba('#FFC76B', 0.22 - i * 0.04);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(32 + sway, y);
+      ctx.lineTo(54 + sway, y);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
 
 /**
- * Draws the underwater surface reflection band (WY..WY+40) and dock piling shadows.
+ * Draws the underwater surface reflection band (WY..WY+40), dock cast shadow, and piling shadows.
  */
 export function drawReflectionBand(ctx, palette, waterId, animTime) {
-  const topColor = mixHex(palette.water.surface, palette.horizon, 0.35);
-  const grad = ctx.createLinearGradient(0, WY, 0, WY + 42);
-  grad.addColorStop(0, rgba(topColor, 0.85));
+  const topColor = mixHex(palette.water.surface, palette.horizon, 0.36);
+  const grad = ctx.createLinearGradient(0, WY, 0, WY + 44);
+  grad.addColorStop(0, rgba(topColor, 0.86));
   grad.addColorStop(1, rgba(palette.water.surface, 0));
   ctx.fillStyle = grad;
-  ctx.fillRect(0, WY, STAGE_WIDTH, 42);
+  ctx.fillRect(0, WY, STAGE_WIDTH, 44);
 
   if (waterId === 'willow') {
+    const lightX = palette.celestial?.lightX ?? 480;
+    const dockShift = Math.max(-24, Math.min(34, (210 - lightX) * 0.08));
     ctx.save();
+    // Cast shadow & ambient occlusion under the timber dock overhanging the water
+    const dockAO = ctx.createLinearGradient(0, WY, 0, WY + 56);
+    dockAO.addColorStop(0, rgba('#0E1B1F', 0.52));
+    dockAO.addColorStop(0.5, rgba('#112328', 0.24));
+    dockAO.addColorStop(1, rgba('#112328', 0));
+    ctx.fillStyle = dockAO;
+    ctx.beginPath();
+    ctx.moveTo(0, WY);
+    ctx.lineTo(212, WY);
+    ctx.lineTo(Math.max(120, 212 + dockShift), WY + 56);
+    ctx.lineTo(0, WY + 56);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wavy timber piling surface reflections
     for (const px of [30, 105, 180]) {
-      const pGrad = ctx.createLinearGradient(0, WY, 0, WY + 28);
-      pGrad.addColorStop(0, rgba('#2B2118', 0.35));
-      pGrad.addColorStop(1, rgba('#2B2118', 0));
+      const pGrad = ctx.createLinearGradient(0, WY, 0, WY + 30);
+      pGrad.addColorStop(0, rgba('#241B14', 0.42));
+      pGrad.addColorStop(1, rgba('#241B14', 0));
       ctx.fillStyle = pGrad;
-      ctx.fillRect(px - 6, WY, 12, 28);
+      const sway = Math.sin(animTime * 2.0 + px * 0.05) * 1.5;
+      ctx.fillRect(px - 6 + sway, WY, 12, 30);
+    }
+
+    // Warm lantern shimmer dipping beneath the surface at dusk/night
+    if (palette.minute >= 1020 || palette.minute < 420) {
+      const lg = ctx.createRadialGradient(42, WY + 4, 1, 42, WY + 8, 28);
+      lg.addColorStop(0, rgba('#FFD07A', 0.28));
+      lg.addColorStop(1, rgba('#FFB84A', 0));
+      ctx.fillStyle = lg;
+      ctx.fillRect(14, WY, 56, 36);
     }
     ctx.restore();
   }

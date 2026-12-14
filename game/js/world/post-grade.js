@@ -25,9 +25,9 @@ function getGradeVignetteCanvas(gradeTint, gradeAlpha, grain) {
   const cx = vw * 0.5;
   const cy = vh * 0.5;
   const halfDiag = Math.hypot(cx, cy);
-  const vig = ctx.createRadialGradient(cx, cy, halfDiag * 0.45, cx, cy, halfDiag);
-  vig.addColorStop(0, 'rgba(10, 8, 20, 0)');
-  vig.addColorStop(1, 'rgba(10, 8, 20, 0.42)');
+  const vig = ctx.createRadialGradient(cx, cy, halfDiag * 0.48, cx, cy, halfDiag);
+  vig.addColorStop(0, 'rgba(10, 12, 24, 0)');
+  vig.addColorStop(1, 'rgba(10, 12, 24, 0.30)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, vw, vh);
   if (grain) {

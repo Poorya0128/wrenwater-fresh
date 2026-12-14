@@ -22,32 +22,63 @@ function qHex(hex) {
 }
 
 function paintCloudAtOrigin(ctx, cloud, palette, towardRight) {
-  const warmEdge = mixHex(palette.cloudLit, palette.glow, 0.35);
+  const warmEdge = mixHex(palette.cloudLit, palette.glow, 0.42);
+  const coolShadow = mixHex(palette.cloudShade, palette.upper, 0.22);
+  const sc = cloud.scale || 1;
+  const dir = towardRight ? 1 : -1;
+
+  // Trace multi-billow organic cloud silhouette with slightly flattened base
   ctx.beginPath();
   for (const puff of cloud.puffs) {
     ctx.moveTo(puff.dx + puff.rx, puff.dy);
     ctx.ellipse(puff.dx, puff.dy, puff.rx, puff.ry, 0, 0, Math.PI * 2);
   }
-  const shadeGrad = ctx.createLinearGradient(0, -28, 0, 22);
-  shadeGrad.addColorStop(0, rgba(palette.cloudShade, 0.82));
-  shadeGrad.addColorStop(0.55, rgba(palette.cloudLit, 0.92));
-  shadeGrad.addColorStop(1, rgba(warmEdge, 0.96));
+
+  // Primary vertical + directional lighting gradient
+  const shadeGrad = ctx.createLinearGradient(dir * -45 * sc, -30 * sc, dir * 45 * sc, 20 * sc);
+  shadeGrad.addColorStop(0, rgba(palette.cloudLit, 0.90));
+  shadeGrad.addColorStop(0.42, rgba(warmEdge, 0.94));
+  shadeGrad.addColorStop(0.78, rgba(palette.cloudShade, 0.88));
+  shadeGrad.addColorStop(1, rgba(coolShadow, 0.82));
   ctx.fillStyle = shadeGrad;
   ctx.fill();
 
-  const sc = cloud.scale || 1;
-  const rxRim = 48 * sc;
-  const ryRim = 11 * sc;
-  const cxRim = (towardRight ? 24 : -24) * sc;
-  const cyRim = 5 * sc;
-  ctx.fillStyle = rgba(palette.rim, 0.16);
-  ctx.beginPath();
-  ctx.ellipse(cxRim, cyRim, rxRim, ryRim, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = rgba(palette.rim, 0.20);
-  ctx.beginPath();
-  ctx.ellipse(cxRim + (towardRight ? 6 : -6) * sc, cyRim + 2 * sc, rxRim * 0.56, ryRim * 0.56, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Clipped directional under-belly shadow and sunward luminous rim
+  ctx.save();
+  ctx.clip();
+
+  // Soft cool underside shadow away from light source
+  const bellyGrad = ctx.createRadialGradient(
+    -dir * 26 * sc, 10 * sc, 4 * sc,
+    -dir * 16 * sc, 12 * sc, 96 * sc,
+  );
+  bellyGrad.addColorStop(0, rgba(coolShadow, 0.55));
+  bellyGrad.addColorStop(0.6, rgba(palette.cloudShade, 0.25));
+  bellyGrad.addColorStop(1, rgba(palette.cloudShade, 0));
+  ctx.fillStyle = bellyGrad;
+  ctx.fillRect(-170 * sc, -52 * sc, 340 * sc, 104 * sc);
+
+  // Soft warm rim highlight facing sun/moon
+  const rimGrad = ctx.createRadialGradient(
+    dir * 38 * sc, 6 * sc, 2 * sc,
+    dir * 28 * sc, 4 * sc, 82 * sc,
+  );
+  rimGrad.addColorStop(0, rgba(palette.rim, 0.50));
+  rimGrad.addColorStop(0.45, rgba(palette.glow, 0.24));
+  rimGrad.addColorStop(1, rgba(palette.rim, 0));
+  ctx.fillStyle = rimGrad;
+  ctx.fillRect(-170 * sc, -52 * sc, 340 * sc, 104 * sc);
+
+  // Crisp upper crown highlight puff along sunward billows
+  ctx.fillStyle = rgba(palette.core, 0.08);
+  for (let i = 0; i < cloud.puffs.length; i += 2) {
+    const p = cloud.puffs[i];
+    ctx.beginPath();
+    ctx.ellipse(p.dx + dir * p.rx * 0.22, p.dy - p.ry * 0.28, p.rx * 0.72, p.ry * 0.46, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
 }
 
 function getCloudSprite(cloud, idx, weatherId, layer, auroraOn, palette, towardRight) {
@@ -109,22 +140,39 @@ function buildClouds(weatherId, layer, auroraOn) {
 export function paintSkyGradient(ctx, palette) {
   const grad = ctx.createLinearGradient(0, 0, 0, WY);
   grad.addColorStop(0, palette.zenith);
-  grad.addColorStop(0.38, palette.upper);
-  grad.addColorStop(0.74, palette.horizon);
+  grad.addColorStop(0.32, palette.upper);
+  grad.addColorStop(0.64, mixHex(palette.upper, palette.horizon, 0.58));
+  grad.addColorStop(0.84, palette.horizon);
   grad.addColorStop(1.0, palette.haze);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, STAGE_WIDTH, WY);
 
-  // Directional solar / horizon glow bloom across the dusk or dawn sky
+  // Subtle upper-sky atmospheric band to avoid flat zenith banding
+  const topScatter = ctx.createLinearGradient(0, 0, 0, 96);
+  topScatter.addColorStop(0, rgba(palette.zenith, 0.28));
+  topScatter.addColorStop(1, rgba(palette.zenith, 0));
+  ctx.fillStyle = topScatter;
+  ctx.fillRect(0, 0, STAGE_WIDTH, 96);
+
+  // Directional solar / lunar atmospheric scattering bloom
   const sun = palette.celestial?.sun;
+  const moon = palette.celestial?.moon;
   const lightX = palette.celestial?.lightX ?? 480;
+  const lightY = palette.celestial?.lightY ?? 190;
   if (sun && sun.alpha > 0.05) {
-    const rad = ctx.createRadialGradient(lightX, 206, 12, lightX, 206, 480);
-    rad.addColorStop(0, rgba(palette.core, 0.36 * sun.alpha));
-    rad.addColorStop(0.28, rgba(palette.glow, 0.28 * sun.alpha));
-    rad.addColorStop(0.65, rgba(palette.horizon, 0.14 * sun.alpha));
+    const rad = ctx.createRadialGradient(lightX, Math.min(212, lightY + 24), 12, lightX, 206, 520);
+    rad.addColorStop(0, rgba(palette.core, 0.34 * sun.alpha));
+    rad.addColorStop(0.26, rgba(palette.glow, 0.28 * sun.alpha));
+    rad.addColorStop(0.62, rgba(palette.horizon, 0.14 * sun.alpha));
     rad.addColorStop(1, rgba(palette.horizon, 0));
     ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, STAGE_WIDTH, WY);
+  } else if (moon && moon.alpha > 0.05) {
+    const mRad = ctx.createRadialGradient(moon.x, moon.y, 12, moon.x, moon.y, 320);
+    mRad.addColorStop(0, rgba(palette.glow, 0.22 * moon.alpha));
+    mRad.addColorStop(0.45, rgba(palette.haze, 0.12 * moon.alpha));
+    mRad.addColorStop(1, rgba(palette.haze, 0));
+    ctx.fillStyle = mRad;
     ctx.fillRect(0, 0, STAGE_WIDTH, WY);
   } else if (!palette.isNight) {
     const rad = ctx.createRadialGradient(lightX, 210, 20, lightX, 210, 380);
