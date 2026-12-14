@@ -295,8 +295,9 @@ export function makeRodDrawer(rodItem, reelItem, palette, tension = 0, pullPoint
     // 5. Continuous visible fishing line threaded from reel spool through every guide ring to the tip-top ring
     const spoolExitX = rcx + u.x * 3.8 - reelNormX * 2.2;
     const spoolExitY = rcy + u.y * 3.8 - reelNormY * 2.2;
-    ctx.strokeStyle = rgba(lineCol, 0.88);
-    ctx.lineWidth = tension > 0.85 ? 1.4 : 1.05;
+    const guideLineCol = palette?.isNight ? mixHex(lineCol, '#F2FAFF', 0.42) : lineCol;
+    ctx.strokeStyle = rgba(guideLineCol, 0.94);
+    ctx.lineWidth = tension > 0.85 ? 1.45 : 1.15;
     ctx.beginPath();
     ctx.moveTo(spoolExitX, spoolExitY);
     for (const gr of guideRings) {
@@ -628,6 +629,48 @@ export function buildStageRigCallbacks({
   const floatItem = itemById(save.equipped.float);
   const lure = itemById(save.equipped.lure);
   const auroraOn = view.waterId === 'frostlight' && Boolean(save.aurora);
+
+  function getFrostShowcaseGeom(sp, weightLb) {
+    const L = Math.min(92, drawnFishLength(sp, weightLb));
+    const arch = archetypeById(sp.archetype);
+    const look = lookById(sp.id);
+    const H = L * (look?.aspect ?? arch.aspect);
+    const iceSurfaceY = 262;
+    const pt = { x: 226, y: iceSurfaceY - H * 0.44 };
+    const mouthX = pt.x + 0.46 * L;
+    const mouthY = pt.y + (arch.snoutY || 0) * H + 1.5;
+    return { L, H, iceSurfaceY, pt, mouthX, mouthY };
+  }
+
+  function strokeRigLine(ctx, tracePath, col, width, { alpha = 1, underwater = false } = {}) {
+    if (view.waterId !== 'frostlight') {
+      ctx.strokeStyle = alpha < 1 ? rgba(col, alpha) : col;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      tracePath(ctx);
+      ctx.stroke();
+      return;
+    }
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = palette?.isNight
+      ? `rgba(4, 12, 24, ${underwater ? 0.62 : 0.68})`
+      : `rgba(12, 26, 46, ${underwater ? 0.58 : 0.64})`;
+    ctx.lineWidth = width + 1.5;
+    ctx.beginPath();
+    tracePath(ctx);
+    ctx.stroke();
+
+    const liftAmt = palette?.isNight ? (underwater ? 0.56 : 0.52) : (underwater ? 0.28 : 0.18);
+    const coreCol = mixHex(col, '#F2FAFF', liftAmt);
+    ctx.strokeStyle = rgba(coreCol, Math.min(1, alpha));
+    ctx.lineWidth = Math.max(1.4, width);
+    ctx.beginPath();
+    tracePath(ctx);
+    ctx.stroke();
+  }
+
   let cachedPredictedTip = null;
   const getPredictedTip = () => {
     if (!cachedPredictedTip) {
@@ -727,35 +770,40 @@ export function buildStageRigCallbacks({
 
       const drawUnderwaterLine = () => {
         const col = tensionColor(f.T, lineHex);
+        const w = f.T > 0.85 ? 2.1 : 1.5;
         ctx.save();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = f.T > 0.85 ? 2.1 : 1.5;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.beginPath();
-        if (holeExit) {
-          ctx.moveTo(holeExit.x, 304);
-          ctx.lineTo(holeExit.x, holeExit.y);
-        } else {
-          ctx.moveTo(entry.x, entry.y);
-        }
-        if (away) {
-          // Route smoothly behind middle torso and emerge visibly beneath lower jaw to lip corner
-          const ctrlX = cx - fPos.facing * (L * 0.08);
-          const ctrlY = Math.min(floorPx - 5, cy + H * 0.68);
-          ctx.quadraticCurveTo(ctrlX, ctrlY, mouthX + fPos.facing * 1.2, mouthY + 2.2);
-        } else if (f.T < 0.35) {
-          const slackSag = (1 - f.T / 0.35) * 11;
-          ctx.quadraticCurveTo(
-            lerp(underStart.x, mouthX, 0.5),
-            lerp(underStart.y, mouthY, 0.5) + slackSag,
-            mouthX,
-            mouthY,
-          );
-        } else {
-          ctx.lineTo(mouthX, mouthY);
-        }
-        ctx.stroke();
+        strokeRigLine(
+          ctx,
+          (c) => {
+            if (holeExit) {
+              c.moveTo(holeExit.x, 304);
+              c.lineTo(holeExit.x, holeExit.y);
+            } else {
+              c.moveTo(entry.x, entry.y);
+            }
+            if (away) {
+              // Route smoothly behind middle torso and emerge visibly beneath lower jaw to lip corner
+              const ctrlX = cx - fPos.facing * (L * 0.08);
+              const ctrlY = Math.min(floorPx - 5, cy + H * 0.68);
+              c.quadraticCurveTo(ctrlX, ctrlY, mouthX + fPos.facing * 1.2, mouthY + 2.2);
+            } else if (f.T < 0.35) {
+              const slackSag = (1 - f.T / 0.35) * 11;
+              c.quadraticCurveTo(
+                lerp(underStart.x, mouthX, 0.5),
+                lerp(underStart.y, mouthY, 0.5) + slackSag,
+                mouthX,
+                mouthY,
+              );
+            } else {
+              c.lineTo(mouthX, mouthY);
+            }
+          },
+          col,
+          w,
+          { alpha: view.waterId === 'frostlight' ? 0.95 : 1, underwater: true },
+        );
         ctx.restore();
       };
 
@@ -803,13 +851,19 @@ export function buildStageRigCallbacks({
       const lipX = drawnAt.mouthX + fPos.facing * 0.8;
       const lipY = drawnAt.mouthY + 1.8;
       if (away) {
-        ctx.strokeStyle = tensionColor(f.T, lineHex);
-        ctx.lineWidth = f.T > 0.85 ? 2.0 : 1.45;
+        const leaderCol = tensionColor(f.T, lineHex);
+        const leaderW = f.T > 0.85 ? 2.0 : 1.45;
         ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(lipX - fPos.facing * 4.5, lipY + 4.8);
-        ctx.quadraticCurveTo(lipX + fPos.facing * 1.2, lipY + 2.8, lipX, lipY);
-        ctx.stroke();
+        strokeRigLine(
+          ctx,
+          (c) => {
+            c.moveTo(lipX - fPos.facing * 4.5, lipY + 4.8);
+            c.quadraticCurveTo(lipX + fPos.facing * 1.2, lipY + 2.8, lipX, lipY);
+          },
+          leaderCol,
+          leaderW,
+          { alpha: view.waterId === 'frostlight' ? 0.95 : 1, underwater: true },
+        );
       }
       const hookDir = away ? fPos.facing : (surfaceX < lipX ? -1 : 1);
       ctx.strokeStyle = '#E8C56E';
@@ -866,12 +920,16 @@ export function buildStageRigCallbacks({
       }
 
       ctx.save();
-      ctx.strokeStyle = rgba(lineHex, 0.65);
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(fx, Math.max(WY, fy));
-      ctx.quadraticCurveTo((fx + lx) * 0.5 + 2, (fy + ly) * 0.5, lx, ly);
-      ctx.stroke();
+      strokeRigLine(
+        ctx,
+        (c) => {
+          c.moveTo(fx, Math.max(WY, fy));
+          c.quadraticCurveTo((fx + lx) * 0.5 + 2, (fy + ly) * 0.5, lx, ly);
+        },
+        lineHex,
+        view.waterId === 'frostlight' ? 1.4 : 1.1,
+        { alpha: view.waterId === 'frostlight' ? 0.90 : 0.65, underwater: true },
+      );
       ctx.restore();
 
       drawLure(ctx, lure.id, lx, ly, palette, animTime);
@@ -960,13 +1018,17 @@ export function buildStageRigCallbacks({
 
     if (st === 'flying') {
       ctx.save();
-      ctx.strokeStyle = rgba(lineHex, 0.75);
-      ctx.lineWidth = 1.25;
       const ctrl = lineCurve(tip, view.flyPoint, 14);
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.quadraticCurveTo(ctrl.x, ctrl.y, view.flyPoint.x, view.flyPoint.y);
-      ctx.stroke();
+      strokeRigLine(
+        ctx,
+        (c) => {
+          c.moveTo(tip.x, tip.y);
+          c.quadraticCurveTo(ctrl.x, ctrl.y, view.flyPoint.x, view.flyPoint.y);
+        },
+        lineHex,
+        view.waterId === 'frostlight' ? 1.45 : 1.25,
+        { alpha: view.waterId === 'frostlight' ? 0.94 : 0.75 },
+      );
       ctx.restore();
       return;
     }
@@ -977,14 +1039,31 @@ export function buildStageRigCallbacks({
         y: WY + (view.floatOffset?.downPx || 0) - 6,
       };
       ctx.save();
-      ctx.strokeStyle = rgba(lineHex, 0.78);
-      ctx.lineWidth = 1.25;
       const sag = st === 'biting' ? 14 : 26;
       const ctrl = lineCurve(tip, end, sag);
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.quadraticCurveTo(ctrl.x, ctrl.y, end.x, end.y);
-      ctx.stroke();
+      strokeRigLine(
+        ctx,
+        (c) => {
+          c.moveTo(tip.x, tip.y);
+          c.quadraticCurveTo(ctrl.x, ctrl.y, end.x, end.y);
+        },
+        lineHex,
+        view.waterId === 'frostlight' ? 1.45 : 1.25,
+        { alpha: view.waterId === 'frostlight' ? 0.96 : 0.78 },
+      );
+      if (view.waterId === 'frostlight' && st !== 'skitter') {
+        strokeRigLine(
+          ctx,
+          (c) => {
+            c.moveTo(end.x, end.y);
+            c.lineTo(end.x, WY);
+            c.lineTo(end.x, 311);
+          },
+          lineHex,
+          1.4,
+          { alpha: 0.90, underwater: true },
+        );
+      }
       ctx.restore();
       return;
     }
@@ -1009,17 +1088,21 @@ export function buildStageRigCallbacks({
         ctx.quadraticCurveTo(ctrl.x + jitter, ctrl.y + jitter, surfaceTarget.x, surfaceTarget.y);
         ctx.stroke();
       }
-      ctx.strokeStyle = col;
-      ctx.lineWidth = f.T > 0.85 ? 2.15 : 1.55;
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      if (sag < 0.8 && Math.abs(jitter) < 0.05) {
-        ctx.lineTo(surfaceTarget.x, surfaceTarget.y);
-      } else {
-        ctx.quadraticCurveTo(ctrl.x + jitter, ctrl.y + jitter, surfaceTarget.x, surfaceTarget.y);
-      }
-      ctx.stroke();
+      strokeRigLine(
+        ctx,
+        (c) => {
+          c.moveTo(tip.x, tip.y);
+          if (sag < 0.8 && Math.abs(jitter) < 0.05) {
+            c.lineTo(surfaceTarget.x, surfaceTarget.y);
+          } else {
+            c.quadraticCurveTo(ctrl.x + jitter, ctrl.y + jitter, surfaceTarget.x, surfaceTarget.y);
+          }
+        },
+        col,
+        f.T > 0.85 ? 2.15 : 1.55,
+        { alpha: view.waterId === 'frostlight' ? 0.98 : 1 },
+      );
 
       // At Frostlight, continue line cleanly down the open water channel inside the ice hole so frostIce never gaps it
       if (f.ice && m?.holeExit) {
@@ -1029,22 +1112,46 @@ export function buildStageRigCallbacks({
         ctx.ellipse(surfaceTarget.x, surfaceTarget.y, 4.5, 1.4, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = rgba(col, 0.78);
-        ctx.lineWidth = f.T > 0.85 ? 2.0 : 1.45;
-        ctx.beginPath();
-        ctx.moveTo(surfaceTarget.x, surfaceTarget.y);
-        ctx.lineTo(m.holeExit.x, m.holeExit.y);
-        ctx.stroke();
+        strokeRigLine(
+          ctx,
+          (c) => {
+            c.moveTo(surfaceTarget.x, surfaceTarget.y);
+            c.lineTo(m.holeExit.x, m.holeExit.y);
+          },
+          col,
+          f.T > 0.85 ? 2.0 : 1.45,
+          { alpha: view.waterId === 'frostlight' ? 0.92 : 0.78, underwater: true },
+        );
       }
       ctx.restore();
     } else if (st === 'landing' && view.landing?.point) {
       ctx.save();
-      ctx.strokeStyle = rgba(lineHex, 0.8);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(view.landing.point.x, view.landing.point.y);
-      ctx.stroke();
+      strokeRigLine(
+        ctx,
+        (c) => {
+          c.moveTo(tip.x, tip.y);
+          c.lineTo(view.landing.point.x, view.landing.point.y);
+        },
+        lineHex,
+        view.waterId === 'frostlight' ? 1.45 : 1.4,
+        { alpha: view.waterId === 'frostlight' ? 0.95 : 0.8 },
+      );
+      ctx.restore();
+    } else if (st === 'showcase' && view.caught && view.waterId === 'frostlight') {
+      const sp = speciesById(view.caught.speciesId);
+      const g = getFrostShowcaseGeom(sp, view.caught.weightLb);
+      const ctrl = { x: Math.max(tip.x, g.mouthX) + 22, y: lerp(tip.y, g.mouthY, 0.56) };
+      ctx.save();
+      strokeRigLine(
+        ctx,
+        (c) => {
+          c.moveTo(tip.x, tip.y);
+          c.quadraticCurveTo(ctrl.x, ctrl.y, g.mouthX, g.mouthY);
+        },
+        lineHex,
+        1.45,
+        { alpha: 0.96 },
+      );
       ctx.restore();
     }
   }
@@ -1081,11 +1188,8 @@ export function buildStageRigCallbacks({
       const flap = Math.sin(animTime * 4) * 0.05;
 
       if (isFrost) {
-        const arch = archetypeById(sp.archetype);
-        const look = lookById(sp.id);
-        const H = L * (look?.aspect ?? arch.aspect);
-        const iceSurfaceY = 262;
-        const pt = { x: 226, y: iceSurfaceY - H * 0.44 };
+        const g = getFrostShowcaseGeom(sp, view.caught.weightLb);
+        const { iceSurfaceY, pt, mouthX, mouthY } = g;
 
         ctx.save();
         // Grounded two-layer contact shadow directly under the belly on the flat top ice surface
@@ -1098,6 +1202,7 @@ export function buildStageRigCallbacks({
         ctx.ellipse(pt.x + L * 0.04, iceSurfaceY + 0.5, L * 0.34, 2.6, 0, 0, Math.PI * 2);
         ctx.fill();
 
+        ctx.save();
         ctx.translate(pt.x, pt.y);
         drawFish(ctx, {
           species: sp,
@@ -1111,6 +1216,15 @@ export function buildStageRigCallbacks({
           aurora: auroraOn,
           isHero: true,
         });
+        ctx.restore();
+
+        // Tiny gleaming brass J-hook seated at the lip corner where the line meets the landed fish
+        ctx.strokeStyle = '#E8C56E';
+        ctx.lineWidth = 1.35;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(mouthX + 1.8, mouthY + 0.5, 2.3, 0, Math.PI * 1.45);
+        ctx.stroke();
         ctx.restore();
       } else {
         const pt = { x: 152, y: 262 };

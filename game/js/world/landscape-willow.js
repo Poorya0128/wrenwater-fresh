@@ -41,7 +41,8 @@ const MID_TREES = (() => {
 const WILLOW_TREES = [
   {
     id: 'sapling',
-    x: 696,
+    x: 722,
+    baseY: 220,
     h: 86,
     w: 0.78,
     lean: -11,
@@ -62,7 +63,8 @@ const WILLOW_TREES = [
   },
   {
     id: 'elder',
-    x: 822,
+    x: 826,
+    baseY: 222,
     h: 128,
     w: 1.08,
     lean: 6,
@@ -88,6 +90,7 @@ const WILLOW_TREES = [
   {
     id: 'tall-bank',
     x: 932,
+    baseY: 221,
     h: 114,
     w: 0.94,
     lean: -7,
@@ -536,12 +539,12 @@ export function paintWillowMidLand(ctx, palette, weatherId) {
 
   // Right willow shore bank
   ctx.beginPath();
-  ctx.moveTo(STAGE_WIDTH, 240);
-  ctx.quadraticCurveTo(790, 238, 668, 224);
+  ctx.moveTo(STAGE_WIDTH, 242);
+  ctx.quadraticCurveTo(775, 242, 668, 226);
   for (let x = 668; x <= STAGE_WIDTH; x += 8) {
     ctx.lineTo(x, nearBankY(x));
   }
-  ctx.lineTo(STAGE_WIDTH, 240);
+  ctx.lineTo(STAGE_WIDTH, 242);
   ctx.closePath();
   const rbg = ctx.createLinearGradient(0, 196, 0, 244);
   rbg.addColorStop(0, shoreLit);
@@ -554,8 +557,8 @@ export function paintWillowMidLand(ctx, palette, weatherId) {
   ctx.strokeStyle = rgba('#182A22', 0.48);
   ctx.lineWidth = 2.0;
   ctx.beginPath();
-  ctx.moveTo(668, 224);
-  ctx.quadraticCurveTo(790, 238, STAGE_WIDTH, 240);
+  ctx.moveTo(668, 226);
+  ctx.quadraticCurveTo(775, 242, STAGE_WIDTH, 242);
   ctx.stroke();
 
   // Left-shore distinct woodland trees with directional lighting & cast bank shadows
@@ -785,10 +788,16 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
 
   ctx.save();
 
-  // Companion back-bank red-alder accent peeking between Willow 1 & Willow 2 (x ~ 762)
+  // Companion back-bank red-alder accent peeking between Willow 1 & Willow 2 (on shore at x ~ 768)
   {
-    const ax = 762;
-    const ay = 229;
+    const ax = 768;
+    const ay = 220;
+    const alderLit = lightX < ax ? -1 : 1;
+    ctx.fillStyle = rgba('#182817', 0.25);
+    ctx.beginPath();
+    ctx.ellipse(ax - alderLit * 6, ay + 2, 16, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.strokeStyle = mulLight('#4B3322', palette.light);
     ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
@@ -810,7 +819,7 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
   }
 
   for (const tree of WILLOW_TREES) {
-    const bankBaseY = 232;
+    const bankBaseY = tree.baseY ?? 222;
     const sc = tree.w || 1;
     const leanX = tree.lean || 0;
     const trunkDark = mulLight('#3B271C', palette.light);
@@ -825,11 +834,11 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     // Directional bank cast shadow pointing away from lightX + root-collar ambient occlusion
     ctx.fillStyle = rgba('#182817', 0.28);
     ctx.beginPath();
-    ctx.ellipse(tree.x - litSign * 14 * sc, bankBaseY + 2.5, 36 * sc, 5.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(tree.x - litSign * 14 * sc, bankBaseY + 2.0, 34 * sc, 4.4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = rgba('#111D11', 0.36);
     ctx.beginPath();
-    ctx.ellipse(tree.x, bankBaseY + 2.2, 15 * sc, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(tree.x, bankBaseY + 1.8, 14 * sc, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Tapered gnarled bark trunk & gripping surface roots
@@ -839,12 +848,12 @@ export function drawWeepingWillows(ctx, palette, animTime, sway = 1.0) {
     trunkG.addColorStop(1, litSign < 0 ? trunkDark : trunkMid);
     ctx.fillStyle = trunkG;
     ctx.beginPath();
-    ctx.moveTo(tree.x - 13 * sc, bankBaseY + 5);
+    ctx.moveTo(tree.x - 13 * sc, bankBaseY + 4);
     ctx.quadraticCurveTo(tree.x - 8 * sc, bankBaseY - 2, tree.x - 6.5 * sc, bankBaseY - 14);
     ctx.quadraticCurveTo(tree.x - 4 * sc + leanX * 0.15, bankBaseY - tree.h * 0.28, forkX - 3.6 * sc, topY + 12);
     ctx.lineTo(forkX + 3.6 * sc, topY + 12);
     ctx.quadraticCurveTo(tree.x + 4.5 * sc + leanX * 0.2, bankBaseY - tree.h * 0.28, tree.x + 7 * sc, bankBaseY - 12);
-    ctx.quadraticCurveTo(tree.x + 9 * sc, bankBaseY - 2, tree.x + 13.5 * sc, bankBaseY + 5);
+    ctx.quadraticCurveTo(tree.x + 9 * sc, bankBaseY - 2, tree.x + 13.5 * sc, bankBaseY + 4);
     ctx.closePath();
     ctx.fill();
 
