@@ -353,13 +353,16 @@ export function drawFish(ctx, {
   aurora = false,
   silhouetteBlack = false,
   withShadow = false,
+  isHero = false,
 }) {
   const arch = archetypeById(species.archetype);
   const look = lookById(species.id);
   const aspect = look?.aspect ?? arch.aspect;
   const H = L * aspect * squashY;
   const bend = bendAmp * H;
-  const lightFactor = palette ? 0.62 + 0.38 * palette.light : 1.0;
+  const lightFactor = palette
+    ? (isHero ? 0.78 + 0.22 * palette.light : palette.isNight ? 0.70 + 0.30 * palette.light : 0.64 + 0.36 * palette.light)
+    : 1.0;
   const cols = getFishColors(species.id, look, lightFactor, rollBright);
   const { backCol, sideCol, bellyCol, finCol } = cols;
   const tailKind = look.tail || arch.tail;
@@ -371,9 +374,9 @@ export function drawFish(ctx, {
   if (dir < 0) ctx.scale(-1, 1);
 
   if (withShadow) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+    ctx.fillStyle = palette?.isNight ? 'rgba(6, 14, 28, 0.42)' : 'rgba(14, 18, 24, 0.26)';
     ctx.beginPath();
-    ctx.ellipse(0, 0.62 * H, L * 0.36, Math.max(2.5, H * 0.16), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0.60 * H, L * 0.40, Math.max(3.0, H * 0.18), 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -595,9 +598,10 @@ export function drawFish(ctx, {
   ctx.stroke();
   if (L >= 90) ctx.setLineDash([]);
 
-  // Underwater depth tint (§3.8 step 9)
+  // Underwater depth tint (§3.8 step 9) — softer for Frostlight & hero fish so patterns stay crisp
   if (depthFrac > 0 && palette?.water?.deep) {
-    ctx.fillStyle = rgba(palette.water.deep, 0.18 * clamp(depthFrac, 0, 1));
+    const tintCap = isHero ? 0.08 : 0.14;
+    ctx.fillStyle = rgba(palette.water.deep, tintCap * clamp(depthFrac, 0, 1));
     ctx.fillRect(-0.4 * L, -0.6 * H, L, 1.2 * H);
   }
 
@@ -620,18 +624,26 @@ export function drawFish(ctx, {
   }
   ctx.restore(); // clip
 
-  // Crisp inked contour & rim sheen
+  // Crisp inked contour & rim sheen (slightly stronger separation in deep/night water)
   ctx.strokeStyle = L >= 85 ? cols.bodyInkCol85 : cols.bodyInkCol75;
-  ctx.lineWidth = clamp(L * 0.013, 0.85, 1.8);
+  ctx.lineWidth = clamp(L * (isHero ? 0.015 : 0.013), 0.9, 1.9);
   ctx.stroke();
 
-  // Sunward rim along upper back
-  if (palette?.rim) {
-    ctx.strokeStyle = rgba(palette.rim, 0.48);
-    ctx.lineWidth = clamp(L * 0.012, 0.9, 1.6);
+  // Sunward / ice-hole backlight rim along upper back & tail edge + soft pale contrast rim for deep-water readability
+  const rimCol = aurora ? '#9EFFDF' : (palette?.rim || lightenHex(sideCol, 0.36));
+  ctx.strokeStyle = rgba(rimCol, isHero ? 0.74 : palette?.isNight ? 0.60 : 0.50);
+  ctx.lineWidth = clamp(L * (isHero ? 0.015 : 0.013), 1.0, 1.9);
+  ctx.beginPath();
+  ctx.moveTo(-0.26 * L, -0.26 * H);
+  ctx.quadraticCurveTo(0.1 * L, -0.53 * H, 0.45 * L, -0.14 * H);
+  ctx.stroke();
+
+  if (palette?.isNight || isHero) {
+    ctx.strokeStyle = rgba(lightenHex(bellyCol, 0.25), isHero ? 0.38 : 0.26);
+    ctx.lineWidth = clamp(L * 0.010, 0.75, 1.3);
     ctx.beginPath();
-    ctx.moveTo(-0.24 * L, -0.28 * H);
-    ctx.quadraticCurveTo(0.1 * L, -0.52 * H, 0.44 * L, -0.14 * H);
+    ctx.moveTo(-0.18 * L, 0.34 * H);
+    ctx.quadraticCurveTo(0.12 * L, 0.44 * H, 0.38 * L, 0.16 * H);
     ctx.stroke();
   }
 

@@ -470,7 +470,7 @@ export function drawFloat(ctx, floatId, x, y, tiltDeg, palette, takeFlash = fals
 /**
  * Helper to draw a fish wholly inside underwater stage limits (§3.15).
  */
-function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bendAmp, palette, animTime, waterId, rollBright, shakeHeadDeg, aurora, alpha = 1.0, pitchRad = 0 }) {
+function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bendAmp, palette, animTime, waterId, rollBright, shakeHeadDeg, aurora, alpha = 1.0, pitchRad = 0, isHero = false }) {
   const L = drawnFishLength(species, weightLb);
   const arch = archetypeById(species.archetype);
   const look = lookById(species.id);
@@ -501,6 +501,7 @@ function drawFishClampedInWater(ctx, { species, weightLb, x, y, dir, phase, bend
     rollBright,
     shakeHeadDeg,
     aurora,
+    isHero,
   });
   ctx.restore();
 
@@ -581,6 +582,22 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
       const lineBehind = fPos.facing > 0 && surfaceX < mouthX;
       if (lineBehind) drawUnderwaterLine();
 
+      // Subtle luminous cone highlight behind hooked fish near an ice hole so it reads as the hero
+      if (f.ice) {
+        const coneProx = 1 - clamp(Math.abs(cx - f.ice.holeX) / 140, 0, 1);
+        if (coneProx > 0.05) {
+          ctx.save();
+          const hg = ctx.createRadialGradient(cx, cy - H * 0.2, L * 0.08, cx, cy, L * 0.72);
+          hg.addColorStop(0, rgba(auroraOn ? '#8CFFE0' : (palette?.water?.ray || '#DFF4FF'), 0.22 * coneProx));
+          hg.addColorStop(1, 'rgba(220, 245, 255, 0)');
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.arc(cx, cy, L * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       const drawnAt = drawFishClampedInWater(ctx, {
         species: sp,
         weightLb: f.weightLb,
@@ -596,6 +613,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
         shakeHeadDeg: shakeDeg,
         aurora: auroraOn,
         pitchRad,
+        isHero: true,
       });
 
       if (!lineBehind) drawUnderwaterLine();
@@ -697,6 +715,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
           waterId: view.waterId,
           aurora: auroraOn,
           alpha,
+          isHero: true,
         });
       }
     }
@@ -831,7 +850,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
       ctx.save();
       ctx.translate(view.fightFishPos.x, arcY);
       ctx.rotate(Math.cos(u * Math.PI) * -0.45);
-      drawFish(ctx, { species: sp, L, dir: 1, phase: animTime * 9, bendAmp: 0.11, palette, animTime, aurora: auroraOn });
+      drawFish(ctx, { species: sp, L, dir: 1, phase: animTime * 9, bendAmp: 0.11, palette, animTime, aurora: auroraOn, isHero: true });
       ctx.restore();
       return;
     }
@@ -841,7 +860,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
       const L = Math.min(120, drawnFishLength(sp, view.fight.weightLb));
       ctx.save();
       ctx.translate(view.landing.point.x, view.landing.point.y);
-      drawFish(ctx, { species: sp, L, dir: -1, phase: animTime * 8, bendAmp: 0.08, palette, animTime, aurora: auroraOn });
+      drawFish(ctx, { species: sp, L, dir: -1, phase: animTime * 8, bendAmp: 0.08, palette, animTime, aurora: auroraOn, isHero: true });
       ctx.restore();
       return;
     }
@@ -863,6 +882,7 @@ export function buildStageRigCallbacks({ view, save, palette, animTime, reduceMo
         animTime,
         withShadow: true,
         aurora: auroraOn,
+        isHero: true,
       });
       ctx.restore();
     }

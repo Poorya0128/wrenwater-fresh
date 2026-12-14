@@ -1020,7 +1020,7 @@ async function boot() {
         catches: s.ledger?.catches || [],
         drawFrostlightLandscape,
         drawAmbientFish(ctx, pal) {
-          drawFishSchool(ctx, school, water, pal, state.animTime, redMotion);
+          drawFishSchool(ctx, school, water, pal, state.animTime, Boolean(s.aurora && water.id === 'frostlight'));
         },
         drawActiveFishAndRig(ctx, pal) {
           getRigCbs(pal).drawActiveFishAndRig(ctx);

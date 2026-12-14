@@ -5,6 +5,8 @@ import { periodAt } from '../core/game-clock.js';
 import { depthToStageY, floorDepthAt, waterById, WY } from '../data/waters.js';
 import { speciesForWater } from '../data/species-roster.js';
 import { drawFish, drawnFishLength, fishBoundingBox, clampFishInWater } from './fish-painter.js';
+import { lookById } from './fish-looks.js';
+import { archetypeById } from './fish-archetypes.js';
 
 const ambientSpriteCache = new Map();
 
@@ -28,7 +30,10 @@ function getAmbientSprite(fish, cad, palette, aurora, budget) {
   if (budget) budget.built++;
 
   const bb = fishBoundingBox(fish.species, fish.L);
-  const pad = 6;
+  const look = lookById(fish.species.id);
+  const arch = archetypeById(fish.species.archetype);
+  const hasGlow = Boolean(look?.glowColor || (look?.nightGlow && palette?.isNight) || arch?.lureStalk);
+  const pad = hasGlow ? Math.ceil(fish.L * 0.55) : 10;
   const w = Math.max(4, Math.ceil(bb.width + pad * 2));
   const h = Math.max(4, Math.ceil(bb.height + pad * 2));
   const ox = bb.left - pad;

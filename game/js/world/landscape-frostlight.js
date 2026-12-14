@@ -1599,8 +1599,13 @@ export function drawFrostlightLandscape(pass, ctx, palette, weatherId = 'clear',
   else if (pass === 'mid') drawMidPines(ctx, palette, weatherId);
   else if (pass === 'near') drawNearSnowbanks(ctx, palette, weatherId, aurLevel);
   else if (pass === 'underIceBand') {
-    ctx.fillStyle = palette.isNight ? 'rgba(65, 95, 140, 0.22)' : 'rgba(180, 222, 245, 0.25)';
-    ctx.fillRect(0, ICE_BOTTOM, STAGE_WIDTH, 22);
+    const bandG = ctx.createLinearGradient(0, ICE_BOTTOM - 4, 0, ICE_BOTTOM + 36);
+    const bandCol = palette.isNight ? '#5C8CC2' : '#BFE4FA';
+    bandG.addColorStop(0, rgba(bandCol, palette.isNight ? 0.26 : 0.30));
+    bandG.addColorStop(0.5, rgba(bandCol, palette.isNight ? 0.10 : 0.14));
+    bandG.addColorStop(1, rgba(bandCol, 0));
+    ctx.fillStyle = bandG;
+    ctx.fillRect(0, ICE_BOTTOM - 4, STAGE_WIDTH, 40);
   } else if (pass === 'underwaterStatic') paintFrostlightUnderwaterStatic(ctx, palette, weatherId);
   else if (pass === 'underwater') drawUnderwater(ctx, palette, weatherId, aurLevel, animTime);
   else if (pass === 'iceSlab') drawIceSlab(ctx, palette, weatherId, aurLevel);
