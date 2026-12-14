@@ -302,77 +302,238 @@ function drawItemArtCanvas(canvas, item) {
     }
     ctx.restore();
   } else if (item.kind === 'reel') {
-    ctx.fillStyle = item.colorHex || '#9AA3AE';
-    ctx.beginPath();
-    ctx.arc(W * 0.5, H * 0.5, 18, 0, Math.PI * 2);
-    ctx.fill();
+    const cx = W * 0.5;
+    const cy = H * 0.54;
+    const col = item.colorHex || '#9AA3AE';
+    // Mounted reel foot stem & brass seat clamp
+    ctx.fillStyle = '#B88E3C';
+    ctx.strokeStyle = '#3B281A';
+    ctx.lineWidth = 1.1;
+    ctx.fillRect(cx - 14, 4, 28, 4.5);
+    ctx.strokeRect(cx - 14, 4, 28, 4.5);
+    ctx.fillRect(cx - 3, 8, 6, 8);
+
+    // Spool housing gradient + chamfered metal rim + wound line core + spokes + crank arm
+    const rg = ctx.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, 17);
+    rg.addColorStop(0, '#F5F7FA');
+    rg.addColorStop(0.55, col);
+    rg.addColorStop(1, '#3D444E');
+    ctx.fillStyle = rg;
     ctx.strokeStyle = '#2B2118';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#FBF5E8';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(W * 0.5, H * 0.5, 6, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#9C7414';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.5, H * 0.5);
-    ctx.lineTo(W * 0.5 + 22, H * 0.5 - 10);
     ctx.stroke();
-  } else if (item.kind === 'line') {
-    ctx.fillStyle = '#6B5642';
-    ctx.fillRect(W * 0.5 - 24, 9, 48, 6);
-    ctx.fillRect(W * 0.5 - 24, H - 15, 48, 6);
-    ctx.fillStyle = item.colorHex || '#E8E3D5';
-    ctx.fillRect(W * 0.5 - 18, 15, 36, H - 30);
-    ctx.strokeStyle = 'rgba(43,33,24,0.35)';
-    for (let y = 18; y < H - 16; y += 4) {
+
+    ctx.strokeStyle = '#F2EAD4';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 10.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#3B2C20';
+    ctx.lineWidth = 1.2;
+    for (const a of [0.3, 1.35, 2.4]) {
       ctx.beginPath();
-      ctx.moveTo(W * 0.5 - 18, y);
-      ctx.lineTo(W * 0.5 + 18, y);
+      ctx.moveTo(cx + Math.cos(a) * 10, cy + Math.sin(a) * 10);
+      ctx.lineTo(cx - Math.cos(a) * 10, cy - Math.sin(a) * 10);
       ctx.stroke();
     }
+
+    ctx.fillStyle = '#D9B154';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Swept crank arm + turned walnut handle knob
+    ctx.strokeStyle = '#C9A04A';
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + 21, cy - 8);
+    ctx.stroke();
+    ctx.fillStyle = '#5E3822';
+    ctx.strokeStyle = '#2B2118';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(cx + 19, cy - 13, 8, 9, 3);
+    ctx.fill();
+    ctx.stroke();
+  } else if (item.kind === 'line') {
+    const cx = W * 0.5;
+    // Left/right turned wood/composite spool flanges + core line wraps + loose leader
+    const lf = item.colorHex || '#E8E3D5';
+    ctx.fillStyle = 'rgba(43, 33, 24, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, H - 5, 34, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Wound line drum with cylindrical highlights
+    const lg = ctx.createLinearGradient(0, 11, 0, H - 11);
+    lg.addColorStop(0, '#FFFDF7');
+    lg.addColorStop(0.5, lf);
+    lg.addColorStop(1, '#8C8474');
+    ctx.fillStyle = lg;
+    ctx.strokeStyle = '#3A2C1E';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(cx - 22, 11, 44, H - 22);
+    ctx.strokeRect(cx - 22, 11, 44, H - 22);
+
+    ctx.strokeStyle = 'rgba(43, 33, 24, 0.25)';
+    ctx.lineWidth = 1;
+    for (let x = cx - 18; x <= cx + 18; x += 4) {
+      ctx.beginPath();
+      ctx.moveTo(x, 11);
+      ctx.lineTo(x, H - 11);
+      ctx.stroke();
+    }
+
+    // Turned wooden end-caps with bevel rims
+    for (const fx of [cx - 29, cx + 22]) {
+      const fg = ctx.createLinearGradient(0, 7, 0, H - 7);
+      fg.addColorStop(0, '#9E6E44');
+      fg.addColorStop(0.5, '#734B2D');
+      fg.addColorStop(1, '#4C2E1B');
+      ctx.fillStyle = fg;
+      ctx.strokeStyle = '#2B1B10';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(fx, 7, 7, H - 14, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Loose braided leader tail
+    ctx.strokeStyle = lf;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx + 22, 16);
+    ctx.quadraticCurveTo(cx + 42, 12, cx + 52, 26);
+    ctx.stroke();
   } else if (item.kind === 'lure') {
-    ctx.strokeStyle = 'rgba(95, 167, 160, 0.65)';
+    const cx = W * 0.5;
+    const cy = H * 0.52;
+    // Soft underwater shimmer backdrop line
+    ctx.strokeStyle = 'rgba(95, 167, 160, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(22, cy - 1);
+    ctx.lineTo(cx - 18, cy - 1);
+    ctx.stroke();
+
+    // Brass eyelet & treble hook
+    ctx.strokeStyle = '#D9B154';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx - 16, cy, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#3B424C';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(20, H * 0.45);
-    ctx.lineTo(W - 20, H * 0.45);
+    ctx.arc(cx + 17, cy + 2, 5, -0.4, Math.PI * 1.15);
     ctx.stroke();
-    ctx.fillStyle = item.id === 'glow' ? '#7FFFD0' : item.id === 'corn' || item.id === 'gold' ? '#FFD45A' : item.id === 'spoon' ? '#D8DEE8' : item.id === 'plug' ? '#4FA3D9' : '#D9544D';
-    ctx.beginPath();
-    ctx.ellipse(W * 0.5, H * 0.55, 15, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+
+    const col = item.id === 'glow' ? '#7FFFD0' : item.id === 'corn' || item.id === 'gold' ? '#FFD45A' : item.id === 'spoon' ? '#D8DEE8' : item.id === 'plug' ? '#4FA3D9' : item.id === 'cricket' ? '#4E3B2C' : item.id === 'bread' ? '#F4E4BC' : '#D96459';
+    const lg = ctx.createLinearGradient(0, cy - 9, 0, cy + 9);
+    lg.addColorStop(0, '#FFFDF5');
+    lg.addColorStop(0.4, col);
+    lg.addColorStop(1, '#3B281E');
+    ctx.fillStyle = lg;
     ctx.strokeStyle = '#2B2118';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 15, 7.5, item.id === 'worm' ? -0.15 : 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+
+    // Eye / rib / shine accent
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 3, cy - 3, 6, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#18100C';
+    ctx.beginPath();
+    ctx.arc(cx - 9, cy - 1.5, 1.6, 0, Math.PI * 2);
+    ctx.fill();
   } else if (item.kind === 'float') {
-    ctx.strokeStyle = 'rgba(95, 167, 160, 0.65)';
-    ctx.lineWidth = 1.5;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    // Waterline ripple band
+    ctx.strokeStyle = 'rgba(95, 167, 160, 0.52)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(20, H * 0.6);
-    ctx.lineTo(W - 20, H * 0.6);
+    ctx.moveTo(22, cy + 3);
+    ctx.lineTo(W - 22, cy + 3);
     ctx.stroke();
-    ctx.fillStyle = item.id === 'feather' ? '#F2C14E' : item.id === 'slider' ? '#FF6A3D' : item.id === 'lantern' ? '#FFD38A' : '#E8443A';
-    ctx.beginPath();
-    ctx.arc(W * 0.5, H * 0.5, 11, 0, Math.PI * 2);
-    ctx.fill();
+
+    // Crafted slim quill/balsa stem + painted top crown + brass swivel bottom eye
+    const capCol = item.id === 'feather' ? '#F2C14E' : item.id === 'slider' ? '#FF6A3D' : item.id === 'lantern' ? '#FFD38A' : '#E8443A';
     ctx.strokeStyle = '#2B2118';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = '#E9D9B8';
-    ctx.strokeStyle = '#6B5642';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(W * 0.5 - 48, 8, 96, H - 16, 6);
+    ctx.moveTo(cx, cy - 15);
+    ctx.lineTo(cx, cy + 16);
+    ctx.stroke();
+
+    ctx.fillStyle = '#F7EEDB';
+    ctx.strokeStyle = '#2B2118';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 1, 7.5, 10, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = capCol;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 3, 7.5, 6, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.60)';
+    ctx.beginPath();
+    ctx.ellipse(cx - 2.5, cy - 4.5, 1.8, 3.2, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Stamped parchment & wax-seal Sled Pass ticket
+    const px = W * 0.5 - 52;
+    ctx.fillStyle = 'rgba(43, 33, 24, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(px + 2, 9, 104, H - 14, 6);
+    ctx.fill();
+
+    const pg = ctx.createLinearGradient(px, 6, px, H - 6);
+    pg.addColorStop(0, '#FDF7E6');
+    pg.addColorStop(1, '#E6D4AD');
+    ctx.fillStyle = pg;
+    ctx.strokeStyle = '#7A5E3B';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(px, 6, 104, H - 14, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(176, 134, 58, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(px + 4, 10, 96, H - 22, 4);
+    ctx.stroke();
+
+    // Wax crimson seal on right
+    ctx.fillStyle = '#B83932';
+    ctx.strokeStyle = '#701E19';
+    ctx.beginPath();
+    ctx.arc(px + 86, H * 0.5 - 1, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
     ctx.font = canvasFont('condensed', 800, 13);
     ctx.fillStyle = '#2B2118';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SLED PASS', W * 0.5, H * 0.5);
+    ctx.fillText('SLED PASS', W * 0.5 - 8, H * 0.5 - 1);
   }
 }
 

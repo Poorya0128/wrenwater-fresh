@@ -258,13 +258,24 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
     ctx.fill();
   }
 
-  // 2. Hanging wrought chain & glowing brass cage oil lantern at (250, 70)
-  ctx.strokeStyle = '#2B1E14';
-  ctx.lineWidth = 3;
+  // 2. Hanging wrought chain links, ceiling rosette plate & glowing brass cage oil lantern at (250, 70)
+  ctx.fillStyle = '#382519';
   ctx.beginPath();
-  ctx.moveTo(250, 16);
-  ctx.lineTo(250, 46);
-  ctx.stroke();
+  ctx.roundRect(238, 13, 24, 5, 2);
+  ctx.fill();
+  ctx.fillStyle = '#C9A04A';
+  for (const sx of [242, 258]) {
+    ctx.beginPath();
+    ctx.arc(sx, 15.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#2B1E14';
+  ctx.lineWidth = 2.0;
+  for (let cy = 20; cy <= 40; cy += 6) {
+    ctx.beginPath();
+    ctx.ellipse(250, cy, 2.3, 3.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Warm ambient golden lantern light wash (subtle amber flicker)
   const flicker = 0.96 + 0.04 * Math.sin(animTime * 4.5);
@@ -419,6 +430,13 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
   ctx.beginPath();
   ctx.roundRect(302, 33, 136, 58, 7);
   ctx.stroke();
+  // Corner brass mounting rivets
+  ctx.fillStyle = '#D9B154';
+  for (const [rx, ry] of [[304, 35], [436, 35], [304, 90], [436, 90]]) {
+    ctx.beginPath();
+    ctx.arc(rx, ry, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const carp = speciesById('copper-carp');
   if (carp) {
@@ -450,9 +468,28 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
     ctx.fillRect(296, sy, 200, 14);
     ctx.fillStyle = '#C48D5E';
     ctx.fillRect(296, sy, 200, 2.5);
-    ctx.fillStyle = '#533522';
-    ctx.fillRect(312, sy + 14, 9, 14);
-    ctx.fillRect(468, sy + 14, 9, 14);
+    // Chamfered wooden support corbels with wall contact AO shadow
+    for (const cx of [312, 468]) {
+      ctx.fillStyle = 'rgba(16, 8, 3, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(cx + 3, sy + 14);
+      ctx.lineTo(cx + 12, sy + 14);
+      ctx.lineTo(cx + 3, sy + 32);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#533522';
+      ctx.beginPath();
+      ctx.moveTo(cx, sy + 14);
+      ctx.lineTo(cx + 10, sy + 14);
+      ctx.lineTo(cx + 10, sy + 20);
+      ctx.quadraticCurveTo(cx + 4, sy + 24, cx, sy + 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(204, 152, 102, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
   }
   // Top shelf (y 150): 5 corked apothecary glass specimen jars holding colourful fish
   const topJars = [
@@ -559,10 +596,43 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
     ctx.stroke();
   }
 
-  // 6. Left wall timber peg rod rack + 5 leaning cork-handle rods (x 10-86)
-  ctx.fillStyle = '#4A2F1E';
-  ctx.fillRect(6, 294, 72, 8);
-  ctx.fillRect(6, 444, 62, 8);
+  // 6. Physically mounted left wall rod rack (chamfered timber cleats, cast wall shadows, brass screw plates, notches & rod wall shadows)
+  for (const [ry, rw] of [[292, 74], [442, 66]]) {
+    // Wall shadow beneath cleat
+    ctx.fillStyle = 'rgba(18, 9, 4, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(6, ry + 5, rw + 3, 12, 3);
+    ctx.fill();
+
+    // Chamfered walnut cleat bar
+    const cg = ctx.createLinearGradient(0, ry, 0, ry + 11);
+    cg.addColorStop(0, '#7A4E33');
+    cg.addColorStop(0.6, '#563623');
+    cg.addColorStop(1, '#3A2316');
+    ctx.fillStyle = cg;
+    ctx.strokeStyle = '#2A170D';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(5, ry, rw, 11, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Top bevel edge highlight
+    ctx.fillStyle = 'rgba(218, 174, 122, 0.42)';
+    ctx.fillRect(7, ry + 1, rw - 4, 1.5);
+
+    // Brass L-bracket end mounts + screw heads anchored into planks
+    for (const bx of [8, rw - 4]) {
+      ctx.fillStyle = '#B88E3C';
+      ctx.fillRect(bx, ry - 3, 5, 16);
+      ctx.fillStyle = '#2B1A10';
+      ctx.beginPath();
+      ctx.arc(bx + 2.5, ry - 0.5, 1.1, 0, Math.PI * 2);
+      ctx.arc(bx + 2.5, ry + 11, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   const rackRods = [
     { blank: '#9F6D3E', grip: '#87633E', wrap: '#5B643A', reel: '#8B949E' },
     { blank: '#D4B458', grip: '#D9B57A', wrap: '#7D3220', reel: '#C9A04A' },
@@ -575,14 +645,24 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
     const bx = 18 + i * 13;
     const tx = bx + 18;
     const ty = 205 + i * 18;
+
+    // Soft cast shadow behind rod resting against wall
+    ctx.strokeStyle = 'rgba(18, 9, 4, 0.34)';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx + 3.5, 558);
+    ctx.lineTo(tx + 3.5, ty + 2);
+    ctx.stroke();
+
     ctx.strokeStyle = r.blank;
     ctx.lineWidth = 3.0;
-    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(bx, 558);
     ctx.lineTo(tx, ty);
     ctx.stroke();
-    // Handle & locking reel seat
+
+    // Cork grip & locking reel seat
     ctx.strokeStyle = r.grip;
     ctx.lineWidth = 5.5;
     ctx.beginPath();
@@ -591,7 +671,8 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
     ctx.stroke();
     ctx.fillStyle = '#D6AE52';
     ctx.fillRect(bx + 1.5, 496, 5.2, 7);
-    // Tiny mounted reel & guide wrap ticks
+
+    // Mounted reel & guide wrap ticks
     ctx.fillStyle = r.reel;
     ctx.beginPath();
     ctx.arc(bx + 6.5, 499, 4.2, 0, Math.PI * 2);
@@ -606,7 +687,125 @@ export function renderShopInterior(ctx, { save, animTime = 12, nodProgress = 0, 
       ctx.lineTo(gx + 3, gy - 1);
       ctx.stroke();
     }
+
+    // Front brass retaining U-cradle clasp wrapping over each rod at the cleats
+    for (const [cy, frac] of [[297, (558 - 297) / (558 - ty)], [447, (558 - 447) / (558 - ty)]]) {
+      const rx = bx + (tx - bx) * frac;
+      ctx.fillStyle = '#2A180D';
+      ctx.fillRect(rx - 3.5, cy - 4, 7, 2);
+      ctx.strokeStyle = '#C9A04A';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rx, cy, 3.2, 0, Math.PI);
+      ctx.stroke();
+    }
   }
+
+  // 6b. Physically mounted wall hooks holding gravity-hung gear (clear of speech bubble y=196..306 and Ottilie)
+  const drawWallHook = (hx, hy) => {
+    // Wall shadow beneath mounting plate & hook
+    ctx.fillStyle = 'rgba(18, 9, 4, 0.45)';
+    ctx.beginPath();
+    ctx.roundRect(hx - 4, hy - 8, 12, 22, 3);
+    ctx.fill();
+    // Forged iron/brass mounting backplate + twin brass screws
+    ctx.fillStyle = '#3B281E';
+    ctx.strokeStyle = '#1E110B';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(hx - 6, hy - 10, 12, 21, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#D6AE52';
+    ctx.beginPath();
+    ctx.arc(hx, hy - 6.5, 1.3, 0, Math.PI * 2);
+    ctx.arc(hx, hy + 7.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Curved hook shank projecting forward
+    ctx.strokeStyle = '#B88E3C';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + 1);
+    ctx.quadraticCurveTo(hx + 4, hy + 8, hx + 1, hy + 11);
+    ctx.quadraticCurveTo(hx - 3, hy + 11, hx - 2.5, hy + 7);
+    ctx.stroke();
+  };
+
+  // Hook 1 (x=104, y=332): wooden landing net hung by lanyard loop
+  drawWallHook(104, 332);
+  ctx.strokeStyle = 'rgba(18, 9, 4, 0.36)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(106, 342);
+  ctx.lineTo(108, 420);
+  ctx.ellipse(108, 444, 18, 26, 0.08, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#D9C298';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(104, 341);
+  ctx.lineTo(104, 368);
+  ctx.stroke();
+  ctx.strokeStyle = '#73482C';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(104, 368);
+  ctx.lineTo(105, 420);
+  ctx.stroke();
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.ellipse(105, 444, 18, 25, 0.06, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(220, 206, 178, 0.45)';
+  ctx.lineWidth = 0.85;
+  for (let nx = -10; nx <= 10; nx += 5) {
+    ctx.beginPath();
+    ctx.moveTo(105 + nx, 423);
+    ctx.lineTo(105 + nx * 0.7, 467);
+    ctx.stroke();
+  }
+
+  // Hook 2 (x=140, y=346): coiled monofilament line hank & hanging shiny spoon lure
+  drawWallHook(140, 346);
+  ctx.strokeStyle = 'rgba(18, 9, 4, 0.32)';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.ellipse(142, 376, 12, 20, 0.06, 0, Math.PI * 2);
+  ctx.stroke();
+  for (const [rx, ry, lw] of [[140, 374, 1.8], [139, 375, 1.2], [141, 376, 1.0]]) {
+    ctx.strokeStyle = '#E8DFC5';
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 11, 19, 0.04, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Hook 3 (x=378, y=422 centered cleanly on horizontal wooden dado rail): hanging brass spoon & leather strap
+  drawWallHook(378, 422);
+  ctx.strokeStyle = 'rgba(18, 9, 4, 0.34)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(380, 433);
+  ctx.lineTo(381, 472);
+  ctx.stroke();
+  ctx.strokeStyle = '#73482C';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(378, 432);
+  ctx.lineTo(378, 460);
+  ctx.stroke();
+  ctx.fillStyle = '#D9B154';
+  ctx.strokeStyle = '#6E4F16';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(378, 472, 7, 13, 0.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 250, 224, 0.65)';
+  ctx.beginPath();
+  ctx.ellipse(376, 468, 2, 5, 0.05, 0, Math.PI * 2);
+  ctx.fill();
 
   // 8. Ottilie behind the counter (before counter front panel)
   drawOttilie(ctx, { x: 250, y: 560, animTime, nodProgress });

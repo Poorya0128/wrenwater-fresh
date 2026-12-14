@@ -38,10 +38,15 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
   ctx.closePath();
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(176, 134, 58, 0.45)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(176, 134, 58, 0.58)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.arc(CX, CY, R + 9, Math.PI, Math.PI * 2, false);
+  ctx.arc(CX, CY, R + 9.5, Math.PI, Math.PI * 2, false);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 248, 224, 0.45)';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath();
+  ctx.arc(CX, CY, R + 7.5, Math.PI, Math.PI * 2, false);
   ctx.stroke();
 
   ctx.lineWidth = 14;
@@ -94,9 +99,16 @@ export function renderTensionDial(canvas, readout, { overload = 0, T = 0, animTi
   ctx.lineTo(CX + Math.cos(nAng) * 74, CY + Math.sin(nAng) * 74);
   ctx.stroke();
 
-  ctx.fillStyle = '#2B2118';
+  ctx.fillStyle = '#382B1E';
+  ctx.strokeStyle = '#B88F3E';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(CX, CY, 6.5, 0, Math.PI * 2);
+  ctx.arc(CX, CY, 6.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#DFC070';
+  ctx.beginPath();
+  ctx.arc(CX - 1.5, CY - 1.5, 2.1, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#C9962B';
   ctx.beginPath();
@@ -211,9 +223,16 @@ export function drawTensionDial(canvas, readout, { lineLb = 10, overload = 0, T 
   ctx.stroke();
 
   // Hub
-  ctx.fillStyle = '#2B2118';
+  ctx.fillStyle = '#382B1E';
+  ctx.strokeStyle = '#B88F3E';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(CX, CY, 6.5, 0, Math.PI * 2);
+  ctx.arc(CX, CY, 6.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#DFC070';
+  ctx.beginPath();
+  ctx.arc(CX - 1.5, CY - 1.5, 2.1, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#C9962B';
   ctx.beginPath();
